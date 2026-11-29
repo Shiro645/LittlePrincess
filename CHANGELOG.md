@@ -4,6 +4,17 @@
 written in French for the players. To release: bump __version__ in bot/__init__.py and add a
 section at the top of this file. -->
 
+## [1.4.0] - Plus lisible, plus fidèle au jeu
+- 🌟 **Vedette du jour** : le héros vedette change maintenant chaque jour, et la bannière d'armes met en vedette **son arme exclusive** (affichées dans `/bannieres`)
+- 🎨 **Icônes du jeu** : éléments, rôles et étoiles de rareté utilisent les vraies icônes de Guardian Tales
+- 🧩 **Wordle repensé** : détail de ton dernier essai, résumé de tout ce que tu sais sur le héros, historique en cases colorées, et `/wordle grille` pour revoir ta grille
+- 🛒 **Nouvelle boutique** : `/boutique` ouvre un panneau, tu choisis l'article dans un menu, la quantité avec −1/+1, puis Acheter (le héros à éveiller se choisit aussi dans un menu)
+- 📋 Missions, daily, succès, invocations et équipes : affichage aéré et plus clair
+- 👑 **Combat** : seul le leader de l'équipe lance sa compétence d'arme (boss, dummy et colisée), comme en jeu
+- ⏱️ Les compétences d'arme reviennent selon le **vrai temps de recharge** du héros (un héros à 6 s relance deux fois plus souvent qu'un héros à 12 s)
+- 🧹 Les rôles de niveau sont retirés
+- ⚙️ `/config` : plus de double bouton Retour dans un réglage
+
 ## [1.3.2] - Mises à jour plus fiables
 - 🔄 `/bot update` retrouve Watchtower même si le service a été renommé (par exemple par CasaOS)
 

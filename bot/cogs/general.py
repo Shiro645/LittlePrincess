@@ -15,16 +15,16 @@ from ..ui.format import num
 from ._common import bot_of
 
 HELP_SECTIONS = [
-    ("🎰 Invocations", "`/invoquer` invoquer des héros ou des armes\n`/bannieres` bannières, taux et pitié"),
+    ("🎰 Invocations", "`/invoquer` invoquer des héros ou des armes\n`/bannieres` héros et arme vedettes du jour, taux, pitié"),
     ("🦸 Héros & armes", "`/heros liste` · `/heros info` · `/heros ameliorer`\n`/arme liste` · `/arme equiper` · "
                        "`/arme retirer` · `/arme ameliorer`"),
     ("👥 Équipe", "`/team voir` · `/team definir` (le 1er héros est le leader)"),
     ("📅 Quotidien", "`/daily` récompense du jour\n`/missions` missions du jour et de la semaine"),
-    ("🧩 Wordle", "`/wordle deviner` trouve le héros du jour · `/wordle classement`"),
+    ("🧩 Wordle", "`/wordle deviner` trouve le héros du jour · `/wordle grille` · `/wordle classement`"),
     ("⚔️ Colisée", "`/colisee defier` duel avec mise de gemmes · `/colisee stats`"),
     ("👹 Boss", "Chaque samedi ! `/boss info` · `/boss solo` (rattrapage) · `/boss classement`"),
     ("🎯 Dummy", "`/dummy tester` teste tes dégâts · `/dummy classement`"),
-    ("🛒 Divers", "`/boutique voir` · `/boutique acheter` · `/donner` · `/succes` · `/titre` · "
+    ("🛒 Divers", "`/boutique` · `/donner` · `/succes` · `/titre` · "
                  "`/profil` · `/classement`"),
 ]
 

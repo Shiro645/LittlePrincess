@@ -8,7 +8,7 @@ from typing import Optional
 
 from ..gamedata import Effect, Hero, WeaponDef
 from . import stats
-from .combat import FighterSpec, skill_cd_turns
+from .combat import FighterSpec
 
 
 @dataclass
@@ -87,7 +87,7 @@ def party_effects(cfg, units: list[OwnedUnit]) -> list[tuple[Effect, float]]:
 def build_specs(cfg, units: list[OwnedUnit], owner_id: int = 0) -> list[FighterSpec]:
     party = party_effects(cfg, units)
     specs: list[FighterSpec] = []
-    for unit in units:
+    for index, unit in enumerate(units):
         hero = unit.hero
         s = unit_stats(cfg, unit, party)
         b = s.bonuses
@@ -104,7 +104,7 @@ def build_specs(cfg, units: list[OwnedUnit], owner_id: int = 0) -> list[FighterS
             crit_mult=s.crit_mult,
             skill_name=hero.skill_name or "Compétence d'arme",
             skill_mult=hero.skill_mult,
-            skill_cd=skill_cd_turns(cfg, hero.skill_cd_seconds),
+            skill_cd=float(hero.skill_cd_seconds),
             skill_state=hero.skill_state,
             chain_name=hero.chain_name or "Chaîne",
             chain_start=hero.chain_start,
@@ -117,6 +117,7 @@ def build_specs(cfg, units: list[OwnedUnit], owner_id: int = 0) -> list[FighterS
             owner_id=owner_id,
             hero_key=hero.key,
             image_url=hero.image_url,
+            leader=index == 0,
         ))
     return specs
 

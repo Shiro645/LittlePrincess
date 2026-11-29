@@ -1,7 +1,7 @@
 import random
 import unittest
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from tests.helpers import make_config, make_data
@@ -77,9 +77,23 @@ class GachaTest(unittest.TestCase):
         three = [p for p in pulls if p.rarity == 3]
         share = sum(1 for p in three if p.key == featured) / len(three)
         self.assertGreater(share, 0.4)
-        # Same week -> same featured hero
-        later = gacha.banners(self.cfg, self.data, self.now.replace(day=16))
+        # Same day -> same featured hero; it changes every day without repeating for a while
+        later = gacha.banners(self.cfg, self.data, self.now.replace(hour=23))
         self.assertEqual(later["featured"].featured_hero, featured)
+        pool = gacha.featured_pool(self.data)
+        start = gacha.rotation_start(self.now, 0)
+        start += timedelta(days=-start.toordinal() % len(pool))      # first day of a rotation cycle
+        days = [gacha.featured_hero_key(self.cfg, self.data, start + timedelta(days=i, hours=1))
+                for i in range(len(pool))]
+        self.assertEqual(sorted(days), pool)                          # everyone once per cycle
+
+    def test_featured_weapon_matches_featured_hero(self):
+        hero = self.data.hero(self.banners["featured"].featured_hero)
+        self.assertEqual(self.banners["weapon"].featured_weapon, hero.exclusive_weapon)
+        self.assertIn(self.data.weapon(hero.exclusive_weapon).name, self.banners["weapon"].name)
+        pulls, _ = gacha.roll(self.cfg, self.data, self.banners["weapon"], 3000, 0, random.Random(4))
+        five = [p for p in pulls if p.rarity == 5]
+        self.assertGreater(sum(1 for p in five if p.key == hero.exclusive_weapon) / len(five), 0.4)
 
     def test_rotation_from_config(self):
         self.cfg.gacha["featured_rotation"] = ["119"]

@@ -34,6 +34,18 @@ class WordleTest(unittest.TestCase):
         answers = {wordle.pick_answer(data, f"2026-10-{d:02d}", "salt") for d in range(1, 29)}
         self.assertGreater(len(answers), 5)
 
+    def test_knowledge_sums_up_clues(self):
+        data = make_data()
+        answer = data.hero("seed-marina")
+        one_star = next(h for h in data.heroes.values() if h.rarity == 1)
+        wrong = next(h for h in data.heroes.values() if h.element != answer.element and h.rarity == 3)
+        k = {x.attribute: x for x in wordle.knowledge([one_star, wrong], answer)}
+        self.assertEqual(k["rarity"].low, 2)
+        self.assertIn(wrong.element, k["element"].excluded)
+        self.assertFalse(k["element"].known)
+        k = {x.attribute: x for x in wordle.knowledge([answer], answer)}
+        self.assertTrue(all(x.known for x in k.values()))
+
 
 class UpdatesTest(unittest.TestCase):
     def test_versions(self):

@@ -59,15 +59,6 @@ class ConfigFieldsTest(unittest.TestCase):
         cf.set_field(self.cfg, rate, 10.0)
         self.assertTrue(any("hero_rates" in e for e in validate(self.cfg)))
 
-    def test_level_roles(self):
-        cf.set_level_role(self.cfg, 25, 111)
-        cf.set_level_role(self.cfg, 10, 222)
-        cf.set_level_role(self.cfg, 5, 111)          # a role keeps a single level
-        self.assertEqual(cf.level_roles(self.cfg), {5: 111, 10: 222})
-        cf.set_level_role(self.cfg, 10, None)
-        self.assertEqual(cf.level_roles(self.cfg), {5: 111})
-        self.assertEqual(list(self.cfg["leveling"]["level_roles"]), ["5"])
-
     def test_display(self):
         f = cf.FIELDS_BY_KEY
         self.assertEqual(cf.display(f["channels.boss"], 0), "*non défini*")

@@ -32,14 +32,16 @@ class Achievements(commands.Cog):
         unlocked = await bot.progress.unlocked_achievements(target.id)
         lines = []
         for ach in bot.cfg.achievements:
+            extra = f" · titre « {ach['title']} »" if ach.get("title") else ""
             if ach["id"] in unlocked:
-                lines.append(f"🏆 **{ach['name']}** — {ach['description']}")
+                lines.append(f"🏆 **{ach['name']}**\n-# {ach['description']}{extra}\n")
             else:
                 value = await bot.progress.stat(target.id, ach["stat"])
                 target_value = int(ach["target"])
-                extra = f" · titre « {ach['title']} »" if ach.get("title") else ""
-                lines.append(f"🔒 **{ach['name']}** — {ach['description']} ({num(min(value, target_value))}/"
-                             f"{num(target_value)})\n   ↳ {format_rewards(ach.get('reward') or {})}{extra}")
+                done = min(value, target_value)
+                lines.append(f"🔒 **{ach['name']}**　`{ui.progress_bar(done, target_value, 8)}` "
+                             f"{num(done)}/{num(target_value)}\n"
+                             f"-# {ach['description']} · {format_rewards(ach.get('reward') or {})}{extra}\n")
         title = f"🏆 Succès de {target.display_name} — {len(unlocked)}/{len(bot.cfg.achievements)}"
         pages = [ui.embed(bot.cfg, title, chunk) for chunk in ui.chunk_lines(lines, 3800)]
         await send_pages(interaction, pages, ephemeral=membre is None)

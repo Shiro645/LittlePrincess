@@ -20,10 +20,29 @@ from ..ui.format import num
 from ._common import bot_of
 
 BANNER_CHOICES = [
-    app_commands.Choice(name="Vedette (héros de la semaine)", value="featured"),
+    app_commands.Choice(name="Vedette (héros du jour)", value="featured"),
     app_commands.Choice(name="Standard (héros)", value="standard"),
-    app_commands.Choice(name="Armes", value="weapon"),
+    app_commands.Choice(name="Armes (arme exclusive du héros du jour)", value="weapon"),
 ]
+
+
+def pull_line(data, outcome, is_hero: bool) -> str:
+    """'<element><role> **Eunha** ★★★ — 🆕 Nouveau 🌟'"""
+    pull = outcome.pull
+    if is_hero:
+        hero = data.hero(pull.key)
+        name = f"{ui.ELEMENT_EMOJI.get(hero.element, '')}{ui.ROLE_EMOJI.get(hero.role, '')} **{hero.name}** {ui.rarity(pull.rarity)}"
+    else:
+        weapon = data.weapon(pull.key)
+        name = f"🗡️ **{weapon.name}**{' ✦' if weapon.is_exclusive else ''} {ui.stars(pull.rarity)}"
+    if outcome.status == "new":
+        status = "🆕 Nouveau"
+    elif outcome.status == "star_up":
+        status = f"⬆️ passe {ui.stars_text(outcome.stars)}"
+    else:
+        status = f"♻️ {format_rewards(outcome.converted)}"
+    tags = (" 🌟" if pull.featured else "") + (" 🛡️" if pull.pity else "")
+    return f"{name} — {status}{tags}"
 COUNT_CHOICES = [app_commands.Choice(name="x1", value=1), app_commands.Choice(name="x10", value=10)]
 
 
@@ -74,64 +93,55 @@ class Gacha(commands.Cog):
 
         top = max(int_keys(cfg.gacha.hero_rates if is_hero else cfg.gacha.weapon_rates))
         best = max(outcomes, key=lambda o: o.pull.rarity)
-        lines = []
-        for o in sorted(outcomes, key=lambda o: -o.pull.rarity):
-            if is_hero:
-                hero = data.hero(o.pull.key)
-                name = f"{ui.ELEMENT_EMOJI.get(hero.element, '')} **{hero.name}**"
-            else:
-                weapon = data.weapon(o.pull.key)
-                name = f"🗡️ **{weapon.name}**{' ✦' if weapon.is_exclusive else ''}"
-            tag = " 🌟 *vedette*" if o.pull.featured else ""
-            tag += " 🛡️ *pitié*" if o.pull.pity else ""
-            if o.status == "new":
-                lines.append(f"`{ui.stars(o.pull.rarity):<5}` {name} — **NOUVEAU**{tag}")
-            elif o.status == "star_up":
-                lines.append(f"`{ui.stars(o.pull.rarity):<5}` {name} — ⬆️ passe à {ui.stars(o.stars)}{tag}")
-            else:
-                lines.append(f"`{ui.stars(o.pull.rarity):<5}` {name} — ♻️ max ({format_rewards(o.converted)}){tag}")
-
+        lines = [pull_line(data, o, is_hero) for o in sorted(outcomes, key=lambda o: -o.pull.rarity)]
         jackpot = best.pull.rarity >= top
-        title = ("✨ Invocation légendaire !" if jackpot else "🎰 Résultat de l'invocation") + f" — {banner.name}"
-        e = ui.embed(cfg, title, "\n".join(lines), colour=ui.RARITY_COLORS.get(best.pull.rarity))
+        title = ("✨ Invocation légendaire !" if jackpot else "🎰 Invocation") + f" · {banner.name}"
+        legend = "🌟 vedette · 🛡️ pitié · ✦ arme exclusive" if not is_hero else "🌟 vedette · 🛡️ pitié"
+        e = ui.embed(cfg, title, "\n".join(lines) + f"\n\n-# {legend}", colour=ui.RARITY_COLORS.get(best.pull.rarity))
         image = data.hero(best.pull.key).image_url if is_hero else data.weapon(best.pull.key).image_url
         if image:
             e.set_thumbnail(url=image)
         limit = int(cfg.gacha.pity_hero if is_hero else cfg.gacha.pity_weapon)
-        e.set_footer(text=f"Payé : {format_rewards(cost)} • Pitié : {pity}/{limit}")
+        e.set_footer(text=f"Payé : {format_rewards(cost)}  •  Pitié : {pity}/{limit}")
         await interaction.response.send_message(embed=e)
         await bot.notify_achievements(interaction.user, unlocked, interaction.channel)
 
-    @app_commands.command(name="bannieres", description="Bannières actuelles, taux et pitié")
+    @app_commands.command(name="bannieres", description="Bannières du jour, taux et pitié")
     async def bannieres(self, interaction: discord.Interaction) -> None:
         bot = bot_of(interaction)
         cfg, data = bot.cfg, bot.data
         now = timeutil.now(cfg)
         banners = gacha.banners(cfg, data, now)
         player = await bot.players.get(interaction.user.id)
-        start = gacha.week_start(now, int(cfg.gacha.featured_change_weekday), int(cfg.gacha.featured_change_hour))
-        change = start + timedelta(days=7)
+        change = gacha.rotation_start(now, int(cfg.gacha.featured_change_hour)) + timedelta(days=1)
+        share = int(float(cfg.gacha.featured_share) * 100)
 
+        e = ui.embed(cfg, "🎰 Bannières du jour", f"Prochaine vedette {timeutil.discord_ts(change)}")
         featured = data.hero(banners["featured"].featured_hero) if banners["featured"].featured_hero else None
-        e = ui.embed(cfg, "🎰 Bannières")
-        hero_rates = " · ".join(f"{ui.stars(r)} {p}%" for r, p in sorted(int_keys(cfg.gacha.hero_rates).items(), reverse=True))
-        weapon_rates = " · ".join(f"{ui.stars(r)} {p}%" for r, p in sorted(int_keys(cfg.gacha.weapon_rates).items(), reverse=True))
         if featured:
-            e.add_field(
-                name=f"🌟 Vedette : {featured.name}",
-                value=(f"{ui.hero_line(featured)} — {int(float(cfg.gacha.featured_share) * 100)} % des 3★ "
-                       f"sont {featured.name}\nChangement {timeutil.discord_ts(change)}"),
-                inline=False,
-            )
+            e.add_field(name=f"🌟 Héros vedette : {featured.name}", inline=False,
+                        value=f"{ui.rarity(featured.rarity)}　{ui.element(featured.element)}　{ui.role(featured.role)}\n"
+                              f"{share} % des 3★ obtenus sur cette bannière sont {featured.name}.")
             if featured.image_url:
                 e.set_thumbnail(url=featured.image_url)
-        e.add_field(name="Taux héros", value=hero_rates, inline=False)
-        e.add_field(name="Taux armes", value=f"{weapon_rates}\n(5★ = armes exclusives des héros)", inline=False)
-        e.add_field(name="Coût", value=f"x1 : 💎 {num(cfg.gacha.cost_single)} · x10 : 💎 {num(cfg.gacha.cost_ten)}\n"
-                                       "ou 🎫/🎟️ tickets (option `ticket`)", inline=False)
-        e.add_field(name="Ta pitié",
-                    value=f"Héros : {player['pity_hero']}/{cfg.gacha.pity_hero} (3★ garanti)\n"
-                          f"Armes : {player['pity_weapon']}/{cfg.gacha.pity_weapon} (5★ garanti)", inline=False)
+        weapon = data.weapon(banners["weapon"].featured_weapon) if banners["weapon"].featured_weapon else None
+        if weapon:
+            e.add_field(name=f"🗡️ Arme vedette : {weapon.name}", inline=False,
+                        value=f"{ui.stars(weapon.rarity)}　Arme exclusive de **{featured.name if featured else '?'}**\n"
+                              f"{share} % des armes 5★ obtenues sont celle-ci.")
+
+        def rates(table: dict, icons) -> str:
+            return "　".join(f"{icons(r)} **{str(p).replace('.', ',')} %**"
+                            for r, p in sorted(int_keys(table).items(), reverse=True))
+
+        e.add_field(name="Taux héros", value=rates(cfg.gacha.hero_rates, ui.rarity), inline=False)
+        e.add_field(name="Taux armes", value=rates(cfg.gacha.weapon_rates, ui.stars) + "\n-# 5★ = armes exclusives",
+                    inline=False)
+        e.add_field(name="Coût", value=f"x1 : 💎 {num(cfg.gacha.cost_single)}\nx10 : 💎 {num(cfg.gacha.cost_ten)}\n"
+                                       f"-# ou 🎫 / 🎟️ avec l'option `ticket`")
+        e.add_field(name="Ta pitié", value=f"Héros : **{player['pity_hero']}**/{cfg.gacha.pity_hero}\n"
+                                           f"Armes : **{player['pity_weapon']}**/{cfg.gacha.pity_weapon}\n"
+                                           f"-# 3★ / 5★ garanti au bout")
         e.set_footer(text="Doublon = +1★ (max 5★), au-delà converti en gemmes et or")
         await interaction.response.send_message(embed=e, ephemeral=True)
 

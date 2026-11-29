@@ -9,7 +9,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from ..game import stats
-from ..game.combat import skill_cd_turns
+from ..game.combat import skill_turns
 from ..game.teams import OwnedUnit, party_effects, power, unit_stats
 from ..gamedata import Hero
 from ..services.collection import GameError
@@ -26,9 +26,7 @@ ROLE_CHOICES = [app_commands.Choice(name=v, value=k) for k, v in ui.ROLE_FR.item
 def hero_embed(bot, hero: Hero, unit: Optional[OwnedUnit] = None) -> discord.Embed:
     cfg = bot.cfg
     wtype = cfg.weapons.type_names.get(hero.weapon_type, hero.weapon_type)
-    desc = (f"{ui.ELEMENT_EMOJI.get(hero.element, '')} {ui.ELEMENT_FR.get(hero.element, hero.element)} · "
-            f"{ui.ROLE_EMOJI.get(hero.role, '')} {ui.ROLE_FR.get(hero.role, hero.role)} · "
-            f"{ui.stars(hero.rarity)} · 🗡️ {wtype}")
+    desc = f"{ui.rarity(hero.rarity)}\n{ui.element(hero.element)}　{ui.role(hero.role)}　🗡️ {wtype}"
     e = ui.embed(cfg, hero.name, desc, colour=ui.RARITY_COLORS.get(hero.rarity))
     if hero.image_url:
         e.set_thumbnail(url=hero.image_url)
@@ -38,7 +36,7 @@ def hero_embed(bot, hero: Hero, unit: Optional[OwnedUnit] = None) -> discord.Emb
     if unit:
         s = unit_stats(cfg, unit)
         weapon = f"\n🗡️ {unit.weapon.name} {ui.stars(unit.weapon_stars)} niv.{unit.weapon_level}" if unit.weapon else ""
-        e.add_field(name=f"Ton héros — {ui.stars(unit.stars)} niv. {unit.level}/{stats.max_level(cfg, unit.stars)}",
+        e.add_field(name=f"Ton héros — {ui.stars_text(unit.stars)} niv. {unit.level}/{stats.max_level(cfg, unit.stars)}",
                     value=f"⚔️ {num(s.atk)} · ❤️ {num(s.hp)} · 🛡️ {num(s.defense)}"
                           + (f" · 💚 {num(s.heal)}" if s.heal else "") + f" · 🎯 {s.crit_chance:.0f}%{weapon}",
                     inline=False)
@@ -46,9 +44,10 @@ def hero_embed(bot, hero: Hero, unit: Optional[OwnedUnit] = None) -> discord.Emb
         e.add_field(name="Buff d'équipe", value=hero.party_text[:1024], inline=False)
     if hero.skill_name:
         state = f" → {ui.STATE_FR[hero.skill_state]}" if hero.skill_state else ""
+        timing = (f"recharge {hero.skill_cd_seconds:g} s, soit 1 fois tous les "
+                  f"{skill_turns(cfg, hero.skill_cd_seconds):.1f} tours").replace(".", ",")
         e.add_field(name=f"✨ {hero.skill_name}",
-                    value=(f"{int(hero.skill_mult * 100)} % · recharge {skill_cd_turns(cfg, hero.skill_cd_seconds)} tours"
-                           f"{state}\n{hero.skill_desc[:300]}"), inline=False)
+                    value=f"{int(hero.skill_mult * 100)} % · {timing}{state}\n{hero.skill_desc[:300]}", inline=False)
     if hero.chain_name:
         e.add_field(name=f"🔗 {hero.chain_name}",
                     value=(f"{ui.STATE_FR.get(hero.chain_start)} → {ui.STATE_FR.get(hero.chain_end)} · "
@@ -91,10 +90,8 @@ class Heroes(commands.Cog):
         items.sort(key=lambda t: (-t[0], -t[1], t[2].name))
         lines = [ui.hero_line(h, s, lvl) for s, lvl, h in items]
         title = f"🦸 Héros de {target.display_name} ({len(items)}/{len(bot.data.heroes)})"
-        pages = []
-        for i in range(0, max(1, len(lines)), 20):
-            chunk = lines[i:i + 20]
-            pages.append(ui.embed(bot.cfg, title, "\n".join(chunk) or "Aucun héros. Essaie `/invoquer` !"))
+        pages = [ui.embed(bot.cfg, title, chunk or "Aucun héros. Essaie `/invoquer` !")
+                 for chunk in ui.paginate(lines, 15)]
         await send_pages(interaction, pages)
 
     @heros.command(name="info", description="Fiche d'un héros")
@@ -206,10 +203,13 @@ class Heroes(commands.Cog):
         party = party_effects(bot.cfg, units)
         e = ui.embed(bot.cfg, f"👥 Équipe de {target.display_name}", f"Puissance : **{num(power(bot.cfg, units))}**")
         for i, unit in enumerate(units):
+            if i and i % 2 == 0:
+                e.add_field(name="\u200b", value="\u200b", inline=True)     # two heroes per row
             s = unit_stats(bot.cfg, unit, party)
             weapon = f"\n🗡️ {unit.weapon.name}" if unit.weapon else "\n🗡️ *aucune arme*"
-            e.add_field(name=("👑 " if i == 0 else "") + f"{unit.hero.name} {ui.stars(unit.stars)} niv.{unit.level}",
-                        value=f"⚔️ {num(s.atk)} ❤️ {num(s.hp)} 🛡️ {num(s.defense)}"
+            e.add_field(name=("👑 " if i == 0 else "") + f"{unit.hero.name} {ui.stars_text(unit.stars)} niv.{unit.level}",
+                        value=f"{ui.element(unit.hero.element)}　{ui.role(unit.hero.role)}\n"
+                              f"⚔️ {num(s.atk)}　❤️ {num(s.hp)}　🛡️ {num(s.defense)}"
                               f"\n🔗 {ui.STATE_FR.get(unit.hero.chain_start)} → {ui.STATE_FR.get(unit.hero.chain_end)}"
                               f"{weapon}", inline=True)
         buffs = [f"{'👑 ' if i == 0 else ''}{u.hero.name} : {u.hero.party_text}" for i, u in enumerate(units) if u.hero.party_text]
