@@ -67,15 +67,18 @@ class ConfigTest(unittest.TestCase):
             load_config(DEFAULT_CONFIG, user)
         self.assertIn("ligne 1", str(ctx.exception))
 
-    def test_write_keeps_backup_and_is_readable(self):
+    def test_write_keeps_backups_and_is_readable(self):
         tmp = Path(tempfile.mkdtemp())
-        path = tmp / "config.json"
+        path, backups = tmp / "config.json", tmp / "backups"
         data = load_defaults(DEFAULT_CONFIG)
-        write_json(path, data)
+        self.assertIsNone(write_json(path, data, backup_dir=backups))
         data["gacha"]["cost_single"] = 1
-        write_json(path, data)
+        saved = write_json(path, data, backup_dir=backups)
         self.assertEqual(read_json(path)["gacha"]["cost_single"], 1)
-        self.assertEqual(read_json(path.with_suffix(".json.bak"))["gacha"]["cost_single"], 300)
+        self.assertEqual(read_json(saved)["gacha"]["cost_single"], 300)
+        for _ in range(5):
+            write_json(path, data, backup_dir=backups, keep=3)
+        self.assertEqual(len(list(backups.glob("config-*.json"))), 3)
         text = path.read_text(encoding="utf-8")
         self.assertLess(len(text.splitlines()), 400)
         self.assertEqual(json.loads(dumps(data)), data)

@@ -1,67 +1,43 @@
-"""Configuration from Discord (staff only).
+"""Configuration from Discord (staff only), modelled on Blocky's /config.
 
-`/config panneau` opens the interactive configuration panel as an ephemeral message
-(see bot/ui/config_panel.py).
-`/config exporter` / `/config importer` download and upload the whole config.json.
-
-Every change goes through `Settings.edit()`: copy the current config, mutate the copy,
-validate, save config.json (previous version kept in config.json.bak), reload, and log
-the change in the staff channel.
+`/config` opens the guided configuration panel (bot/ui/config_panel.py) as an
+ephemeral message. `/config_importer` replaces the whole config.json with an
+uploaded file; the panel's home screen can export it.
 """
 
 from __future__ import annotations
 
-import asyncio
-import io
 import json
 import logging
-from typing import Callable
 
 import discord
 from discord import app_commands
 from discord.ext import commands
 
-from ..config import ConfigError, deep_merge, dumps, load_defaults, plain
-from ..ui.config_panel import ConfigPanelView, panel_embed
-from ._common import bot_of, staff_only
+from ..config import ConfigError, deep_merge, load_defaults
+from ..ui.config_panel import ConfigEditor, open_panel
+from ._common import staff_only
 
 log = logging.getLogger(__name__)
 
-class Settings(commands.Cog):
-    config = app_commands.Group(name="config", description="Configuration du bot (staff)", guild_only=True)
 
+class Settings(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
-        self.lock = asyncio.Lock()
+        self.editor = ConfigEditor(bot)
 
-    async def edit(self, interaction: discord.Interaction, mutate: Callable[[dict], str]) -> str:
-        """Apply `mutate` to a copy of the config, then validate, save and reload."""
-        async with self.lock:
-            data = plain(self.bot.cfg)
-            summary = mutate(data)
-            self.bot.save_config(data)
-        log.info("Config changed by %s: %s", interaction.user, summary)
-        await self.bot.notify_staff(f"⚙️ {interaction.user.mention} a modifié la config : {summary}"[:1900])
-        return summary
-
-    @config.command(name="panneau", description="Ouvrir le panneau de configuration (visible par toi seul)")
+    @app_commands.command(name="config", description="STAFF : régler le bot (salons, rôles, prix, gameplay…)")
+    @app_commands.guild_only()
     @staff_only()
-    async def panneau(self, interaction: discord.Interaction) -> None:
-        await interaction.response.send_message(embed=panel_embed(self.bot), view=ConfigPanelView(self.bot),
-                                                ephemeral=True)
+    async def config(self, interaction: discord.Interaction) -> None:
+        embed, view = open_panel(self.editor, interaction.user.id)
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
-    @config.command(name="exporter", description="Télécharger le fichier config.json actuel")
+    @app_commands.command(name="config_importer", description="STAFF : remplacer la configuration par un fichier config.json")
+    @app_commands.describe(fichier="Un fichier config.json (par exemple exporté depuis /config)")
+    @app_commands.guild_only()
     @staff_only()
-    async def exporter(self, interaction: discord.Interaction) -> None:
-        content = dumps(plain(bot_of(interaction).cfg)) + "\n"
-        await interaction.response.send_message(
-            "📄 Configuration actuelle. Tu peux la modifier puis la renvoyer avec `/config importer`.",
-            file=discord.File(io.BytesIO(content.encode("utf-8")), filename="config.json"), ephemeral=True)
-
-    @config.command(name="importer", description="Remplacer la configuration par un fichier config.json")
-    @app_commands.describe(fichier="Un fichier config.json (par exemple obtenu avec /config exporter)")
-    @staff_only()
-    async def importer(self, interaction: discord.Interaction, fichier: discord.Attachment) -> None:
+    async def config_importer(self, interaction: discord.Interaction, fichier: discord.Attachment) -> None:
         if fichier.size > 1_000_000:
             raise ConfigError("Fichier trop gros (1 Mo maximum).")
         try:
@@ -74,13 +50,13 @@ class Settings(commands.Cog):
             raise ConfigError("Le fichier doit contenir un objet JSON { … }.")
         merged = deep_merge(load_defaults(), imported)
 
-        def mutate(data: dict) -> str:
+        def mutate(data: dict) -> None:
             data.clear()
             data.update(merged)
-            return f"nouveau fichier importé ({fichier.filename})"
 
-        summary = await self.edit(interaction, mutate)
-        await interaction.response.send_message(f"✅ {summary}", ephemeral=True)
+        note = await self.editor.apply(interaction.user, "Fichier complet", "config.json actuel",
+                                       f"`{fichier.filename}`", mutate)
+        await interaction.response.send_message(note, ephemeral=True)
 
 
 async def setup(bot) -> None:

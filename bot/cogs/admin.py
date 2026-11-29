@@ -47,7 +47,7 @@ class Admin(commands.Cog):
             await self.bot.notify_staff(
                 "⚠️ `config.json` contient des erreurs, le bot utilise les valeurs par défaut :\n• "
                 + "\n• ".join(self.bot.config_problems[:10])[:1800]
-                + "\nCorrige le fichier puis `/bot recharger`, ou importe une config valide avec `/config importer`.")
+                + "\nCorrige le fichier puis `/bot recharger`, ou importe une config valide avec `/config_importer`.")
         await self.announce_new_version()
         if self.bot.data.needs_sync() and os.getenv("GTALES_API_TOKEN"):
             asyncio.create_task(self.sync_heroes(notify=True))

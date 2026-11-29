@@ -113,7 +113,9 @@ class ServicesTest(unittest.IsolatedAsyncioTestCase):
         await self.players.get(1)
         daily = self.progress.daily_missions()
         self.assertEqual(len(daily), self.cfg.missions.daily_count)
-        mission = daily[0]
+        # The day's missions depend on the date: avoid "summon", which would unlock first_summon below
+        mission = next(m for m in self.cfg.missions.daily_pool if m["type"] != "summon")
+        self.progress.daily_missions = lambda day=None: [mission]
         await self.progress.record(1, mission["type"], int(mission["target"]))
         total, claimed = await self.progress.claim_missions(1)
         self.assertIn(mission, claimed)
