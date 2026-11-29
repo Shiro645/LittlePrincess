@@ -18,6 +18,24 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(len(cfg.daily.rewards), 7)
         self.assertEqual(validate(plain(cfg)), [])
 
+    def test_no_attribute_access_to_dict_method_keys(self):
+        """Regression: cfg.update returned dict.update instead of the "update" section."""
+        import re
+        from pathlib import Path
+
+        methods = "|".join(name for name in dir(dict) if not name.startswith("_"))
+        pattern = re.compile(rf"\bcfg(?:\.\w+|\[[^\]]+\])*\.({methods})\b(?!\s*\()")
+        root = Path(__file__).resolve().parent.parent / "bot"
+        offenders = []
+        for path in root.rglob("*.py"):
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if pattern.search(line):
+                    offenders.append(f"{path.relative_to(root)}:{number}: {line.strip()}")
+        self.assertEqual(offenders, [], "use brackets for config keys named like dict methods")
+        cfg = make_config()
+        self.assertEqual(cfg["update"].repository, "Shiro645/LittlePrincess")
+        self.assertIsInstance(cfg.shop["items"], list)
+
     def test_unique_ids(self):
         cfg = make_config()
         for name, items in (("achievements", cfg.achievements), ("daily", cfg.missions.daily_pool),

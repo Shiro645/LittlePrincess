@@ -139,7 +139,7 @@ class LittlePrincess(commands.Bot):
 
     @property
     def user_agent(self) -> str:
-        return f"LittlePrincessBot/{self.version} (+https://github.com/{self.cfg.update.repository})"
+        return f"LittlePrincessBot/{self.version} (+https://github.com/{self.cfg['update'].repository})"
 
     def reload_config(self) -> None:
         """Reload config.json (after a manual edit or a change made from Discord)."""
