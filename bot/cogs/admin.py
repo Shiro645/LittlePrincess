@@ -101,7 +101,7 @@ class Admin(commands.Cog):
     async def housekeeping(self) -> None:
         bot = self.bot
         try:
-            hours = float(bot.cfg.update.check_interval_hours or 0)
+            hours = float(bot.cfg["update"].check_interval_hours or 0)
             last = float(await bot.db.get_meta("last_update_check", "0") or 0)
             if hours > 0 and time.time() - last >= hours * 3600:
                 await bot.db.set_meta("last_update_check", str(time.time()))
@@ -119,7 +119,7 @@ class Admin(commands.Cog):
         await asyncio.sleep(60)
 
     async def check_remote(self, notify: bool) -> Optional[str]:
-        cfg = self.bot.cfg.update
+        cfg = self.bot.cfg["update"]
         remote = await updates.fetch_remote_version(str(cfg.repository), str(cfg.branch), self.bot.user_agent)
         if remote and updates.is_newer(remote, self.bot.version):
             notified = await self.bot.db.get_meta("notified_version")
@@ -170,7 +170,7 @@ class Admin(commands.Cog):
             "🔄 Mise à jour demandée à Watchtower… Si une nouvelle image existe, le bot va redémarrer "
             "et annoncer les nouveautés.", ephemeral=True)
         await bot.db.set_meta("update_channel", str(interaction.channel_id))
-        ok, detail = await updates.trigger_watchtower(str(bot.cfg.update.watchtower_url))
+        ok, detail = await updates.trigger_watchtower(str(bot.cfg["update"].watchtower_url))
         # Reaching this line means the bot was not restarted
         await bot.db.set_meta("update_channel", "")
         if ok:

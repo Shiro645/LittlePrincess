@@ -28,7 +28,11 @@ class ConfigError(ValueError):
 
 
 class Section(dict):
-    """Dict with attribute access: cfg.gacha.cost_single."""
+    """Dict with attribute access: cfg.gacha.cost_single.
+
+    Keys named like a dict method (update, items, keys…) must be read with brackets:
+    cfg["update"], cfg.shop["items"]. A test checks the code never does otherwise.
+    """
 
     def __getattr__(self, name: str) -> Any:
         try:

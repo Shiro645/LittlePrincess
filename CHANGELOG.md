@@ -4,6 +4,9 @@
 written in French for the players. To release: bump __version__ in bot/__init__.py and add a
 section at the top of this file. -->
 
+## [1.3.1] - Correctif
+- 🐛 La vérification des mises à jour, `/bot update` et la synchronisation des héros fonctionnent à nouveau
+
 ## [1.3.0] - Nouveau /config
 - ⚙️ **`/config` repensé** (sur le modèle de Blocky) : sections → catégories → réglages, avec pour chaque réglage son explication, sa valeur actuelle, sa valeur par défaut et les limites autorisées
 - ✏️ Les catégories indiquent combien de réglages ont été modifiés
