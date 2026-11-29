@@ -4,6 +4,9 @@
 written in French for the players. To release: bump __version__ in bot/__init__.py and add a
 section at the top of this file. -->
 
+## [1.3.2] - Mises à jour plus fiables
+- 🔄 `/bot update` retrouve Watchtower même si le service a été renommé (par exemple par CasaOS)
+
 ## [1.3.1] - Correctif
 - 🐛 La vérification des mises à jour, `/bot update` et la synchronisation des héros fonctionnent à nouveau
 

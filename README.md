@@ -235,7 +235,7 @@ NAS backup task). `config/` holds the configuration.
 | Slash commands don't show up | Check `GUILD_ID`; re-invite the bot with the `applications.commands` scope. |
 | An old bot's commands show up | Same Discord application: the bot removes them on startup (or `/bot commandes`), then Ctrl+R in Discord. Another bot still on the server: kick it. |
 | Level roles are not given | *Manage Roles* permission + bot role above the level roles. |
-| `/bot update`: "Watchtower injoignable" | The `littleprincess-watchtower` container must be running (same compose project). |
+| `/bot update`: "Watchtower injoignable" | The `littleprincess-watchtower` container must be running and share a Docker network with the bot. CasaOS adds `network_mode: bridge` to both services on import: remove those lines (the default compose network has DNS, `bridge` does not), then `docker compose up -d`. |
 | `/bot update`: HTTP 401 | `WATCHTOWER_TOKEN` differs between the bot and Watchtower. |
 | `denied` when pulling the image | The GHCR package is not public (step 3.2). |
 | "données provisoires" on heroes | Set `GTALES_API_TOKEN` and restart. |

@@ -48,6 +48,12 @@ class UpdatesTest(unittest.TestCase):
         version, title, body = updates.changelog_sections(CHANGELOG)[0]
         self.assertEqual((version, title, body), ("1.2.0", "2026-11-01", "- New boss"))
 
+    def test_watchtower_urls_fall_back_to_container_name(self):
+        self.assertEqual(updates.watchtower_urls("http://watchtower:8080/"),
+                         ["http://watchtower:8080", updates.WATCHTOWER_FALLBACK_URL])
+        self.assertEqual(updates.watchtower_urls(updates.WATCHTOWER_FALLBACK_URL), [updates.WATCHTOWER_FALLBACK_URL])
+        self.assertEqual(updates.watchtower_urls(""), [updates.WATCHTOWER_FALLBACK_URL])
+
     def test_project_changelog_has_current_version(self):
         from bot import __version__
         versions = [v for v, _, _ in updates.changelog_sections(updates.read_changelog())]
