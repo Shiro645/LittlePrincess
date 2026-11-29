@@ -84,6 +84,7 @@
  "gifts.daily_cap": "Montant maximum qu'un joueur peut donner par jour",
  "gifts.enabled": "Active ou désactive les dons",
  "gifts.min_level": "Ancienneté minimale (niveau du compte) pour pouvoir donner",
+ "guild_id": "ID du serveur Discord (la variable d'environnement GUILD_ID est prioritaire).",
  "leveling": "Progression du compte (XP Discord)",
  "leveling.keep_previous_roles": "false = le membre ne garde que le rôle de son palier le plus haut",
  "leveling.level_roles": "Rôles donnés automatiquement : niveau -> ID du rôle",

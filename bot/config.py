@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shutil
+import time
 from pathlib import Path
 from typing import Any, Iterator, Optional
 
@@ -115,14 +116,20 @@ def _depth(value: Any) -> int:
     return 0
 
 
-def write_json(path: Path, data: dict, backup: bool = True) -> None:
-    """Atomic write; the previous version is kept in config.json.bak."""
+def write_json(path: Path, data: dict, backup_dir: Optional[Path] = None, keep: int = 20) -> Optional[Path]:
+    """Atomic write. With `backup_dir`, the previous file is copied there first (the `keep` newest are kept)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    if backup and path.exists():
-        shutil.copyfile(path, path.with_suffix(path.suffix + ".bak"))
+    saved = None
+    if backup_dir is not None and path.exists():
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        saved = backup_dir / f"config-{time.strftime('%Y%m%d-%H%M%S')}-{time.time_ns() % 1_000_000:06d}.json"
+        shutil.copyfile(path, saved)
+        for old in sorted(backup_dir.glob("config-*.json"))[:-keep]:
+            old.unlink(missing_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(dumps(data) + "\n", encoding="utf-8")
     tmp.replace(path)
+    return saved
 
 
 def load_defaults(default_path: Path = DEFAULT_CONFIG) -> dict:
@@ -150,7 +157,7 @@ def migrate_yaml(user_path: Path, defaults: dict) -> bool:
         data = yaml.safe_load(legacy.read_text(encoding="utf-8")) or {}
     except yaml.YAMLError as exc:
         raise ConfigError(f"Impossible de convertir l'ancien config.yaml : {exc}") from exc
-    write_json(user_path, deep_merge(defaults, _stringify_keys(data)), backup=False)
+    write_json(user_path, deep_merge(defaults, _stringify_keys(data)))
     legacy.rename(legacy.with_name("config.yaml.migre"))
     return True
 
@@ -160,7 +167,7 @@ def load_config(default_path: Path = DEFAULT_CONFIG, user_path: Path = USER_CONF
     defaults = read_json(default_path)
     if default_path != user_path and not user_path.exists():
         if not migrate_yaml(user_path, defaults):
-            write_json(user_path, defaults, backup=False)
+            write_json(user_path, defaults)
     return _wrap(deep_merge(defaults, read_json(user_path)))
 
 
@@ -355,6 +362,9 @@ def validate(cfg: dict) -> list[str]:
     check(bool(re.fullmatch(r"#?[0-9a-fA-F]{6}", str(get("general.embed_color", "#000000")))),
           "`general.embed_color` doit être une couleur hexadécimale (ex. #F5A9D0)")
 
+    guild_id = cfg.get("guild_id", 0)
+    check(isinstance(guild_id, int) and not isinstance(guild_id, bool) and guild_id >= 0,
+          "`guild_id` doit être l'ID du serveur Discord (nombre)")
     for path in ("channels.announcements", "channels.admin", "channels.level_up", "channels.achievements",
                  "channels.boss", "channels.wordle", "roles.boss_ping"):
         value = get(path, 0)

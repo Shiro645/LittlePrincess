@@ -38,7 +38,7 @@ The bot talks to players in **French**; the code and this documentation are in E
 | ⚔️ **Colosseum** | Live duel against a member, automatically simulated fight, gem bets. |
 | 👹 **Boss** | Every Saturday at 18:00: live turn-based raid (buttons), then a solo catch-up until Sunday night. HP adapts to the guild's strength. |
 | 🎯 **Dummy** | Test the damage of your team or of one hero, per-skill breakdown, leaderboard. |
-| ⚙️ **Configuration panel** | Every game value lives in one `config.json`, edited from an interactive panel that only the staff member sees. |
+| ⚙️ **Configuration** | Every game value lives in one `config.json`, edited from a guided `/config` panel (sections, categories, settings with limits and defaults). |
 | 🛒 **Misc** | Shop, capped gifts, achievements, titles, dedicated channels, `/bot update` with a changelog announcement. |
 
 ---
@@ -96,7 +96,7 @@ when `/bot update` is used). The bot stores its files next to the compose file: 
 | Variable | Value |
 |---|---|
 | `DISCORD_TOKEN` | Bot token (step 1.3) |
-| `GUILD_ID` | Server ID (step 1.6) |
+| `GUILD_ID` | Server ID (step 1.6). Optional if `guild_id` is set in `config.json` |
 | `GTALES_API_TOKEN` | gtales.top token (optional at first) |
 | `WATCHTOWER_TOKEN` | Any long random string. It must be identical to `WATCHTOWER_HTTP_API_TOKEN` of the Watchtower container |
 
@@ -124,7 +124,7 @@ docker compose logs -f bot     # follow the logs (Ctrl+C to quit)
 |---|---|
 | Stop | `docker compose down` |
 | Apply a `.env` change | `docker compose up -d` |
-| Apply a manual `config.json` edit | **Reload** button on the config panel (or `/bot recharger`) |
+| Apply a manual `config.json` edit | **Relire le fichier** on the `/config` home screen (or `/bot recharger`) |
 | Update manually | `docker compose pull && docker compose up -d` |
 
 ### Building the image yourself
@@ -132,31 +132,41 @@ docker compose logs -f bot     # follow the logs (Ctrl+C to quit)
 Clone the repository, replace `image: …` with `build: .` in `docker-compose.yml` and run
 `docker compose up -d --build`. `/bot update` does not work in that mode: update with `git pull` + the same command.
 
-## 5. Configure the game (configuration panel)
+## 5. Configure the game (`/config`)
 
 Every game value lives in **one file**, `config/config.json`: rates, costs, pity, XP, rewards, missions, boss,
-shop, achievements, channels, roles… It is created on first start and edited **from Discord**:
+shop, achievements, channels, roles… It is created on first start and edited **from Discord** with `/config`
+(staff only), a guided panel modelled on the Blocky bot's:
 
-1. A staff member runs **`/config panneau`**. The panel opens as an **ephemeral message**: only they see it,
-   nothing is posted in the channel, and it disappears when dismissed.
-2. Pick a section in the menu. The same message turns into a browser:
-   - 🔘 **booleans** toggle with one click;
-   - #️⃣ 👥 **channels and roles** use Discord's channel/role pickers (no IDs to copy);
-   - ✏️ **other values** open a form pre-filled with the current value; 📁 sub-sections open in place;
-   - buttons: **Back** (up to the section list), **Edit as JSON**, **Add an item** (lists), **Add a tier** (level roles),
-     **Delete this item**, **Reset** (two clicks).
-3. The panel also has **Export** (download `config.json`) and **Reload file** (after a manual edit).
-   `/config importer` uploads a whole `config.json`.
+1. `/config` opens an **ephemeral** message (only the caller sees it): **section → category → setting**.
+   Categories show how many settings they hold and how many were changed (✏️).
+2. A setting's card shows what it does, **Maintenant / Par défaut / Autorisé** (min–max), and the control that fits:
+   - 🔘 toggle for yes/no settings, a menu for choices (days, modes, weapon types…);
+   - #️⃣ 👥 Discord channel and role pickers (no IDs to copy);
+   - ✏️ a form for numbers, texts and lists, checked against the limits;
+   - editors for tables (shop items, missions, achievements, bosses: edit / delete / add a line as JSON) and
+     for titles per level; a dedicated screen for level roles;
+   - **Par défaut** puts the default value back.
+3. The home screen can **export** `config.json` and **reload** it after a manual edit. `/config_importer`
+   uploads a whole file.
 
-Every change is **validated** (types, rates summing to 100 %, valid timezone, complete bosses, unique ids…), then
-**applied immediately** without a restart. The previous version is kept in `config.json.bak` and the change is
-logged in the staff channel. If the file is broken by hand, the bot starts with default values and warns the staff.
-New options added by an update are merged in automatically; an old `config.yaml` (v1.0.0) is converted once.
+Every change is **validated** (limits, rates summing to 100 %, valid timezone, complete bosses, unique ids…), then
+**applied immediately** without a restart. The previous file is copied to `data/backups/` (the 20 newest are kept)
+and the change is logged in the staff channel (`channels.admin`) with before / after / who. If the file is broken
+by hand, the bot starts with default values and warns the staff. New options added by an update are merged in
+automatically; an old `config.yaml` (v1.0.0) is converted once.
 
-Secrets (Discord token, API token, Watchtower token) stay in environment variables and are deliberately **not**
-editable from Discord.
+The settings catalog (French labels, explanations, kinds and limits) is `bot/config_fields.py`; a test checks that
+every value of `config.json` has a field or is hidden on purpose.
 
-Setting descriptions shown in the panel live in `bot/data/config_help.json` (in French, since staff read them).
+**Not editable from Discord**:
+
+| Setting | Where |
+|---|---|
+| `DISCORD_TOKEN`, `GTALES_API_TOKEN`, `WATCHTOWER_TOKEN` | environment variables |
+| `guild_id` | `config.json` (the `GUILD_ID` environment variable wins if set) |
+| API address, update repository/branch, Watchtower address, wordle salt | `config.json` |
+| Staff roles (`roles.staff`) | in `/config`, but only Discord administrators can change them |
 
 ## 6. Update the bot (`/bot update`)
 
@@ -195,7 +205,7 @@ Slash commands are in French (they are what players type).
 | `/dummy tester·classement` | Training dummy |
 | `/boutique voir·acheter` · `/donner` | Shop and gifts |
 | `/succes` · `/titre` | Achievements and titles |
-| `/config panneau·exporter·importer` | **Staff**: configuration panel |
+| `/config` · `/config_importer` | **Staff**: configuration panel, import a config.json |
 | `/bot version·verifier·update·sync·commandes·recharger` | **Staff**: bot management |
 | `/admin donner·retirer·heros·reset·boss-lancer·boss-terminer·annonce` | **Staff**: player management |
 
@@ -247,6 +257,7 @@ Layout:
 | `bot/cogs/` | Discord commands |
 | `bot/ui/` | Embeds, paginators, battle display, configuration panel |
 | `bot/config.py` | config.json loading, merging, paths, validation |
+| `bot/config_fields.py` | /config settings catalog (labels, kinds, limits) |
 | `config/config.json` | Default configuration |
 | `bot/data/` | Seed heroes and setting descriptions |
 | `tests/` | Unit tests + Discord smoke tests |

@@ -4,6 +4,14 @@
 written in French for the players. To release: bump __version__ in bot/__init__.py and add a
 section at the top of this file. -->
 
+## [1.3.0] - Nouveau /config
+- ⚙️ **`/config` repensé** (sur le modèle de Blocky) : sections → catégories → réglages, avec pour chaque réglage son explication, sa valeur actuelle, sa valeur par défaut et les limites autorisées
+- ✏️ Les catégories indiquent combien de réglages ont été modifiés
+- 🎛️ Chaque réglage a la bonne commande : interrupteur, menu de choix, sélecteur de salon ou de rôle, formulaire avec vérification des limites, éditeurs pour la boutique, les missions, les succès, les boss et les titres
+- 🎖️ Écran dédié aux rôles de niveau
+- 📜 Chaque modification est notée dans le salon staff (avant / après / par qui) et l'ancienne config est sauvegardée
+- 📥 `/config_importer` remplace `/config importer` ; l'export se fait depuis l'accueil de `/config`
+
 ## [1.2.1] - Panneau de configuration privé
 - 🔒 `/config panneau` ouvre maintenant le panneau en message privé (visible seulement par toi) au lieu de le poster dans le salon
 - ⬅️ Tout se passe dans le même message : le bouton Retour ramène à la liste des sections

@@ -23,7 +23,6 @@ async def main() -> int:
     if not token:
         log.error("DISCORD_TOKEN is missing: set it in the .env file")
         return 1
-    guild_id = int(os.getenv("GUILD_ID", "0") or 0) or None
 
     problems: list[str] = []
     try:
@@ -35,6 +34,8 @@ async def main() -> int:
         log.error("Invalid config.json: %s", " | ".join(problems))
         log.error("Starting with default values. Fix config.json or use /config.")
         cfg = as_section(load_defaults())
+    # The GUILD_ID environment variable wins over guild_id in config.json
+    guild_id = int(os.getenv("GUILD_ID", "0") or 0) or int(cfg.get("guild_id", 0) or 0) or None
     data = GameData(cfg, DATA_DIR)
     data.load()
     db = Database(DATA_DIR / "littleprincess.db")

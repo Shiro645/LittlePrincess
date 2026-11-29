@@ -12,7 +12,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from . import __version__
-from .config import USER_CONFIG, ConfigError, load_config, validate, write_json
+from .config import DATA_DIR, USER_CONFIG, ConfigError, load_config, validate, write_json
 from .db import Database
 from .gamedata import GameData
 from .services.collection import Collection, GameError
@@ -41,7 +41,7 @@ EXTENSIONS = (
 )
 
 # Command groups the staff can use in any channel
-STAFF_GROUPS = {"admin", "bot", "config"}
+STAFF_GROUPS = {"admin", "bot", "config", "config_importer"}
 
 
 def is_staff(cfg, member: discord.abc.User) -> bool:
@@ -153,11 +153,11 @@ class LittlePrincess(commands.Bot):
         self.config_problems = []
 
     def save_config(self, data: dict) -> None:
-        """Validate, save config.json (keeping a .bak copy) and apply the new config."""
+        """Validate, save config.json (previous version copied to data/backups) and apply the new config."""
         problems = validate(data)
         if problems:
             raise ConfigError("Modification refusée :\n• " + "\n• ".join(problems[:15]))
-        write_json(USER_CONFIG, data)
+        write_json(USER_CONFIG, data, backup_dir=DATA_DIR / "backups")
         self.reload_config()
 
     # -- startup ---------------------------------------------------------------
