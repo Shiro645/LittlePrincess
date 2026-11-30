@@ -14,6 +14,7 @@ from discord.ext import commands
 from . import __version__
 from .config import DATA_DIR, USER_CONFIG, ConfigError, load_config, validate, write_json
 from .db import Database
+from .emojis import sync_emojis
 from .gamedata import GameData
 from .services.collection import Collection, GameError
 from .services.context import AppContext
@@ -166,6 +167,11 @@ class LittlePrincess(commands.Bot):
         for ext in EXTENSIONS:
             await self.load_extension(ext)
         await self.sync_commands()
+        try:
+            count = await sync_emojis(self)
+            log.info("%d game icons ready", count)
+        except Exception:
+            log.exception("Cannot set up the game icons: keeping Unicode emojis")
 
     async def sync_commands(self) -> tuple[int, list[str]]:
         """Register the commands on the guild and remove leftover global commands.
@@ -241,13 +247,10 @@ class LittlePrincess(commands.Bot):
 
     async def handle_xp_result(self, member: discord.abc.User, result: Optional[XpResult],
                                fallback: Optional[discord.abc.Messageable] = None) -> None:
-        """Announce a level-up, update level roles and report related achievements."""
+        """Announce a level-up and report related achievements."""
         if result is None:
             return
         if result.leveled_up:
-            cog = self.get_cog("Leveling")
-            if cog is not None and isinstance(member, discord.Member):
-                await cog.apply_level_roles(member, result.new_level)  # type: ignore[attr-defined]
             channel = self.channel("level_up") or fallback
             text = (f"🎉 {member.mention} passe au **niveau {result.new_level}** ! "
                     f"Récompense : {format_rewards(result.rewards)}")

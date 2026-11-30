@@ -68,10 +68,10 @@ class ConfigTest(unittest.TestCase):
             self.skipTest("PyYAML non installé")
         tmp = Path(tempfile.mkdtemp())
         (tmp / "config.yaml").write_text(yaml.safe_dump({"gacha": {"pity_hero": 42},
-                                                         "leveling": {"level_roles": {10: 123}}}), encoding="utf-8")
+                                                         "leveling": {"titles_by_level": {15: "Vétéran"}}}), encoding="utf-8")
         cfg = load_config(DEFAULT_CONFIG, tmp / "config.json")
         self.assertEqual(cfg.gacha.pity_hero, 42)
-        self.assertEqual(cfg.leveling.level_roles, {"10": 123})
+        self.assertEqual(cfg.leveling.titles_by_level["15"], "Vétéran")
         self.assertEqual(cfg.gacha.cost_single, 300)
         self.assertTrue((tmp / "config.json").exists())
         self.assertFalse((tmp / "config.yaml").exists())
@@ -112,9 +112,9 @@ class ConfigTest(unittest.TestCase):
         with self.assertRaises(ConfigError):
             get_path(data, "shop.items.99")
         # 'level -> value' dicts accept new keys
-        set_path(data, "leveling.level_roles.10", 1234)
-        self.assertEqual(data["leveling"]["level_roles"], {"10": 1234})
-        self.assertEqual(delete_path(data, "leveling.level_roles.10"), 1234)
+        set_path(data, "leveling.titles_by_level.15", "Vétéran")
+        self.assertEqual(data["leveling"]["titles_by_level"]["15"], "Vétéran")
+        self.assertEqual(delete_path(data, "leveling.titles_by_level.15"), "Vétéran")
         # Append to a list with index == length
         n = len(data["shop"]["items"])
         set_path(data, f"shop.items.{n}", {"id": "x"})

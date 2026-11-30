@@ -29,12 +29,12 @@ The bot talks to players in **French**; the code and this documentation are in E
 
 | | |
 |---|---|
-| 🎰 **Gacha** | Standard banner, weekly featured banner, weapon banner. Official GT rates; a 3★ (or 5★ weapon) is guaranteed after 80 summons. |
+| 🎰 **Gacha** | Standard banner, featured hero of the day, weapon banner featuring that hero's exclusive weapon. Official GT rates; a 3★ (or 5★ weapon) is guaranteed after 80 summons. |
 | 🦸 **Collection** | A duplicate gives +1★ (up to 5★, then converted into a few gems and gold). Levels are bought with gold, the level cap depends on stars. Generic weapons per type + 5★ exclusive weapons. |
 | 👥 **Team** | 4 heroes; the first one is the leader (their party buff is boosted). |
 | 📅 **Daily** | `/daily` with a 7-day streak, 3 daily and 3 weekly missions. |
 | 📈 **Progression** | XP per message (anti-spam), per reaction and from mini-games. Gems and gold on level-up, automatic roles, titles, announcements. |
-| 🧩 **Wordle** | Loldle style: one hero of the day for everyone, per-attribute hints, private answers. |
+| 🧩 **Wordle** | Loldle style: one hero of the day for everyone, a square per attribute, a summary of what you learned, private answers. |
 | ⚔️ **Colosseum** | Live duel against a member, automatically simulated fight, gem bets. |
 | 👹 **Boss** | Every Saturday at 18:00: live turn-based raid (buttons), then a solo catch-up until Sunday night. HP adapts to the guild's strength. |
 | 🎯 **Dummy** | Test the damage of your team or of one hero, per-skill breakdown, leaderboard. |
@@ -54,14 +54,13 @@ The bot talks to players in **French**; the code and this documentation are in E
 4. Invite the bot with this link (replace `APPLICATION_ID` with the ID shown in **General Information**):
 
    ```
-   https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&permissions=309506198528&integration_type=0&scope=bot+applications.commands
+   https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&permissions=309237763072&integration_type=0&scope=bot+applications.commands
    ```
 
    It grants: View Channels, Send Messages, Embed Links, Attach Files, Read Message History, Create Public Threads,
-   Send Messages in Threads and Manage Roles (level roles).
-5. On the server: **Server Settings → Roles**, drag the bot's role **above** the level roles it must give.
-   For the boss ping, enable *Allow anyone to @mention this role* on the chosen role (or use
-   `permissions=309506329600` to also grant *Mention Everyone*).
+   Send Messages in Threads.
+5. For the boss ping, enable *Allow anyone to @mention this role* on the chosen role (or use
+   `permissions=309237894144` to also grant *Mention Everyone*).
 6. Copy the **server ID** (Discord settings → Advanced → **Developer Mode**, then right-click the server →
    *Copy Server ID*) into `GUILD_ID`. With it, commands show up instantly.
 
@@ -75,6 +74,9 @@ The [Guardian Tales TOP API](https://gtales.top/api) requires a (free) token for
   (`data/heroes_cache.json`, refreshed weekly) and **automatically converts** seed heroes players already own
   into the real ones (matched by name). `/bot sync` forces a resync.
 - The site asks to credit the source: it is shown on hero cards, `/aide` and `/bot version`.
+- The element, role and rarity icons (`bot/assets/emojis`) also come from gtales.top. On startup the bot
+  uploads them as **application emojis** (Developer Portal → your app → Emojis): no server emoji slot is used.
+  If the upload fails, the bot falls back to standard emojis.
 
 ## 3. Publish the Docker image (GitHub)
 
@@ -145,7 +147,7 @@ shop, achievements, channels, roles… It is created on first start and edited *
    - #️⃣ 👥 Discord channel and role pickers (no IDs to copy);
    - ✏️ a form for numbers, texts and lists, checked against the limits;
    - editors for tables (shop items, missions, achievements, bosses: edit / delete / add a line as JSON) and
-     for titles per level; a dedicated screen for level roles;
+     for titles per level;
    - **Par défaut** puts the default value back.
 3. The home screen can **export** `config.json` and **reload** it after a manual edit. `/config_importer`
    uploads a whole file.
@@ -199,11 +201,11 @@ Slash commands are in French (they are what players type).
 | `/arme liste·info·equiper·retirer·ameliorer` | Weapons |
 | `/team voir·definir` | Team (first hero = leader) |
 | `/daily` · `/missions` | Daily reward, missions |
-| `/wordle deviner·classement` | Hero of the day |
+| `/wordle deviner·grille·classement` | Hero of the day |
 | `/colisee defier·stats` | Duels with bets |
 | `/boss info·solo·classement` | Saturday boss |
 | `/dummy tester·classement` | Training dummy |
-| `/boutique voir·acheter` · `/donner` | Shop and gifts |
+| `/boutique` · `/donner` | Shop panel (pick an item, quantity, buy) and gifts |
 | `/succes` · `/titre` | Achievements and titles |
 | `/config` · `/config_importer` | **Staff**: configuration panel, import a config.json |
 | `/bot version·verifier·update·sync·commandes·recharger` | **Staff**: bot management |
@@ -213,12 +215,14 @@ Slash commands are in French (they are what players type).
 
 - **Stats**: API stats are for a level 100, 5★ hero. A level L hero with S stars has
   `stat × level_factor(L) × star_factor(S)` (from 12 % at level 1 / 1★ up to 100 %).
-- **Combat**: each round, every hero attacks or uses their weapon skill (cooldown in rounds). Skills apply states
+- **Combat**: each round, every hero attacks; only the team **leader** uses a weapon skill, like in the game. A round
+  is `seconds_per_turn` seconds of game time (4 s), so the skill comes back as often as the hero's real cooldown
+  allows (10 s → every 2.5 rounds on average, 6 s → every 1.5). Skills apply states
   (*Downed*, *Airborne*, *Injured*) that trigger allies' **chain skills** (+10 % per chain link). Element
   advantage ×1.3 (Fire > Earth > Water > Fire, Light ⇄ Dark). Tanks draw aggro, supports heal, party buffs apply
   (the leader's ×1.5).
 - **Boss**: each participant adds HP to the boss based on their team's strength (`adaptive` mode); the boss deals
-  damage as a % of heroes' HP. Actions per turn: ⚔️ Attack, ✨ Skill, 🛡️ Guard (−50 % damage). Rewards:
+  damage as a % of heroes' HP. Actions per turn: ⚔️ Attack, ✨ Skill (the leader's), 🛡️ Guard (−50 % damage). Rewards:
   participation + damage rank bonus + kill bonus, handed out on Sunday night.
 
 ## Backups
@@ -234,8 +238,7 @@ NAS backup task). `config/` holds the configuration.
 | `invalid literal for int()` | `GUILD_ID` was not replaced with the server ID. |
 | Slash commands don't show up | Check `GUILD_ID`; re-invite the bot with the `applications.commands` scope. |
 | An old bot's commands show up | Same Discord application: the bot removes them on startup (or `/bot commandes`), then Ctrl+R in Discord. Another bot still on the server: kick it. |
-| Level roles are not given | *Manage Roles* permission + bot role above the level roles. |
-| `/bot update`: "Watchtower injoignable" | The `littleprincess-watchtower` container must be running (same compose project). |
+| `/bot update`: "Watchtower injoignable" | The `littleprincess-watchtower` container must be running and share a Docker network with the bot. CasaOS adds `network_mode: bridge` to both services on import: remove those lines (the default compose network has DNS, `bridge` does not), then `docker compose up -d`. |
 | `/bot update`: HTTP 401 | `WATCHTOWER_TOKEN` differs between the bot and Watchtower. |
 | `denied` when pulling the image | The GHCR package is not public (step 3.2). |
 | "données provisoires" on heroes | Set `GTALES_API_TOKEN` and restart. |
@@ -260,6 +263,7 @@ Layout:
 | `bot/config_fields.py` | /config settings catalog (labels, kinds, limits) |
 | `config/config.json` | Default configuration |
 | `bot/data/` | Seed heroes and setting descriptions |
+| `bot/assets/emojis/` | Game icons uploaded as application emojis |
 | `tests/` | Unit tests + Discord smoke tests |
 
 Conventions: code, comments, logs and docs in English; everything players and staff see on Discord in French.

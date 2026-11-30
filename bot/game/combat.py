@@ -38,7 +38,7 @@ class FighterSpec:
     crit_mult: float = 1.5
     skill_name: str = "Compétence"
     skill_mult: float = 2.5
-    skill_cd: int = 3                 # tours
+    skill_cd: float = 10.0            # seconds: the hero's real weapon skill cooldown
     skill_state: Optional[str] = None
     chain_name: str = "Chaîne"
     chain_start: Optional[str] = None
@@ -51,6 +51,7 @@ class FighterSpec:
     owner_id: int = 0
     hero_key: str = ""
     image_url: Optional[str] = None
+    leader: bool = False              # first hero of the team
 
 
 @dataclass
@@ -59,7 +60,7 @@ class Fighter:
     side: int
     max_hp: int
     hp: int
-    skill_cd_left: int = 0
+    skill_cd_left: float = 0.0        # seconds before the weapon skill is ready
     state: Optional[str] = None
     state_until: int = 0
     chained_round: int = -1
@@ -110,8 +111,14 @@ def make_fighter(spec: FighterSpec, side: int, hp_mult: float = 1.0) -> Fighter:
 
 
 class Battle:
-    def __init__(self, cfg, fighters: list[Fighter], rng: Optional[random.Random] = None):
+    """A fight. Only each team's leader uses its weapon skill (boss, dummy, colosseum);
+    `leader_skill_only=False` lets every hero use theirs (tests, simulations)."""
+
+    def __init__(self, cfg, fighters: list[Fighter], rng: Optional[random.Random] = None,
+                 leader_skill_only: bool = True):
         self.cfg = cfg.combat
+        self.leader_skill_only = leader_skill_only
+        self.seconds_per_turn = float(self.cfg.seconds_per_turn) or 4.0
         self.fighters: list[Fighter] = []
         self.rng = rng or random.Random()
         self.round = 0
@@ -123,14 +130,24 @@ class Battle:
     # -- helpers ----------------------------------------------------------
 
     def add(self, fighters: list[Fighter]) -> None:
-        """Add fighters and set the initial cooldown of their skill."""
+        """Add fighters and set the initial cooldown of their skill ("random" or a number of turns)."""
         initial = self.cfg.get("initial_skill_cooldown", 0)
         for f in fighters:
             if str(initial) == "random":
-                f.skill_cd_left = self.rng.randint(0, max(0, f.spec.skill_cd - 1))
+                f.skill_cd_left = self.rng.uniform(0, f.spec.skill_cd)
             else:
-                f.skill_cd_left = min(int(initial), f.spec.skill_cd)
+                f.skill_cd_left = min(float(initial) * self.seconds_per_turn, f.spec.skill_cd)
         self.fighters.extend(fighters)
+
+    def uses_skill(self, f: Fighter) -> bool:
+        """Whether this hero casts its weapon skill at all in this fight."""
+        return f.spec.leader or not self.leader_skill_only
+
+    def skill_ready(self, f: Fighter) -> bool:
+        return self.uses_skill(f) and f.skill_cd_left <= 0
+
+    def turns_until_skill(self, f: Fighter) -> int:
+        return max(0, math.ceil(f.skill_cd_left / self.seconds_per_turn - 1e-9))
 
     def log(self, line: str) -> None:
         self._log.append(line)
@@ -264,9 +281,11 @@ class Battle:
         target = self.pick_target(f)
         if target is None:
             return
-        use_skill = action in (ACTION_AUTO, ACTION_SKILL) and f.skill_cd_left <= 0
+        use_skill = action in (ACTION_AUTO, ACTION_SKILL) and self.skill_ready(f)
         if use_skill:
-            f.skill_cd_left = f.spec.skill_cd
+            # The time already elapsed past "ready" is kept, so over a fight the skill is cast exactly
+            # as often as its cooldown allows (a 10 s skill with 4 s turns: every 2.5 turns on average)
+            f.skill_cd_left += f.spec.skill_cd
             self.hit(f, target, "skill", f.spec.skill_mult, state=f.spec.skill_state, label=f.spec.skill_name)
         else:
             mult = float(self.cfg.normal_attack_multiplier)
@@ -284,7 +303,9 @@ class Battle:
     def end_round(self) -> list[str]:
         for f in self.fighters:
             if f.skill_cd_left > 0:
-                f.skill_cd_left -= 1
+                f.skill_cd_left -= self.seconds_per_turn
+            else:
+                f.skill_cd_left = 0.0     # a ready skill does not store extra charge
             # A state lasts until the end of the round after it was applied
             if f.state and f.state_until <= self.round:
                 f.state = None
@@ -381,6 +402,6 @@ def boss_turn(battle: Battle, boss: Fighter, attacks: list[BossAttack]) -> None:
         battle.log(f"   → {len(targets)} héros touchés")
 
 
-def skill_cd_turns(cfg, seconds: float) -> int:
-    per_turn = float(cfg.combat.seconds_per_turn) or 4.0
-    return max(int(cfg.combat.min_skill_cooldown_turns), int(math.ceil(seconds / per_turn)))
+def skill_turns(cfg, seconds: float) -> float:
+    """Average number of turns between two casts of a skill (1 turn = seconds_per_turn)."""
+    return max(1.0, float(seconds) / (float(cfg.combat.seconds_per_turn) or 4.0))

@@ -7,7 +7,6 @@ import logging
 import discord
 from discord.ext import commands
 
-from ..config import int_keys
 
 log = logging.getLogger(__name__)
 
@@ -51,32 +50,6 @@ class Leveling(commands.Cog):
         result.achievements += await self.bot.progress.record(member.id, "reactions")
         channel = self.bot.get_channel(payload.channel_id)
         await self.bot.handle_xp_result(member, result, channel)
-
-    async def apply_level_roles(self, member: discord.Member, level: int) -> None:
-        roles_cfg = {lvl: int(rid) for lvl, rid in int_keys(self.bot.cfg.leveling.level_roles).items() if rid}
-        if not roles_cfg:
-            return
-        reached = [lvl for lvl in roles_cfg if lvl <= level]
-        if not reached:
-            return
-        if self.bot.cfg.leveling.keep_previous_roles:
-            wanted = {roles_cfg[lvl] for lvl in reached}
-        else:
-            wanted = {roles_cfg[max(reached)]}
-        managed = set(roles_cfg.values())
-        current = {r.id for r in member.roles}
-        to_add = [member.guild.get_role(r) for r in wanted - current]
-        to_remove = [member.guild.get_role(r) for r in (managed - wanted) & current]
-        try:
-            if any(to_add):
-                await member.add_roles(*[r for r in to_add if r], reason=f"Niveau {level}")
-            if any(to_remove):
-                await member.remove_roles(*[r for r in to_remove if r], reason=f"Niveau {level}")
-        except discord.Forbidden:
-            log.warning("Cannot manage level roles: check the Manage Roles permission "
-                        "and that the bot's role is above the level roles.")
-        except discord.HTTPException as exc:
-            log.warning("Failed to assign level roles: %s", exc)
 
 
 async def setup(bot) -> None:

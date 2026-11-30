@@ -104,15 +104,6 @@ class ConfigEditor:
     def category_embed(self, category: str, page: int = 0) -> discord.Embed:
         cfg = self.cfg
         e = discord.Embed(title=f"⚙️ {cf.CATEGORIES[category]}", color=ui.color(self.bot.cfg))
-        if category == "level_roles":
-            roles = cf.level_roles(cfg)
-            e.description = "\n".join(f"Niveau **{lvl}** → <@&{rid}>" for lvl, rid in roles.items()) or "Aucun rôle de niveau."
-            e.add_field(name="Ajouter ou modifier", value=(
-                "Choisis le rôle dans le menu ci-dessous, puis tape le niveau. Selon le réglage « Garder les rôles "
-                "des paliers précédents » (XP & niveaux), le membre garde tous ses rôles ou seulement le plus haut.\n"
-                "Le rôle du bot doit être au-dessus des rôles qu'il donne (Paramètres du serveur → Rôles)."),
-                inline=False)
-            return e
         fields = cf.fields_in(category)
         pages = max(1, -(-len(fields) // PAGE_SIZE))
         lines = []
@@ -178,10 +169,6 @@ class ConfigView(discord.ui.View):
         field = cf.FIELDS_BY_KEY.get(screen.field) if screen.field else None
         if field is not None:
             self.field_controls(field)
-        elif screen.category == "level_roles":
-            self.add_item(LevelRolePicker())
-            if cf.level_roles(editor.cfg):
-                self.add_item(RemoveLevelRoleSelect(cf.level_roles(editor.cfg)))
         elif screen.category:
             fields = cf.fields_in(screen.category)
             self.add_item(FieldSelect(fields[screen.page * PAGE_SIZE:(screen.page + 1) * PAGE_SIZE]))
@@ -223,7 +210,6 @@ class ConfigView(discord.ui.View):
             self.add_item(LineAddButton(disabled=len(value) >= field.max_items))
         if field.kind not in ("channel", "channels", "role", "roles"):
             self.add_item(ResetButton(disabled=not cf.is_modified(cfg, field)))
-        self.add_item(BackButton())
 
     @property
     def field(self) -> cf.Field:
@@ -583,50 +569,3 @@ class LineModal(discord.ui.Modal):
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
         await report(interaction, error)
-
-
-# -- level roles -------------------------------------------------------------
-
-class LevelRolePicker(discord.ui.RoleSelect):
-    def __init__(self):
-        super().__init__(placeholder="Choisir un rôle à donner…", min_values=1, max_values=1, row=1)
-
-    async def callback(self, interaction: discord.Interaction):
-        role = self.values[0]
-        me = interaction.guild.me if interaction.guild else None
-        if role.is_default() or role.managed:
-            raise ConfigError("Ce rôle ne peut pas être donné par le bot.")
-        if me and role >= me.top_role:
-            raise ConfigError(f"{role.mention} est au-dessus du rôle du bot : déplace le rôle du bot plus haut "
-                              "dans Paramètres du serveur → Rôles.")
-        await interaction.response.send_modal(LevelModal(self.view, role))
-
-
-class LevelModal(discord.ui.Modal, title="Niveau du rôle"):
-    level = discord.ui.TextInput(label="Niveau du compte", placeholder="Ex. 10", max_length=4)
-
-    def __init__(self, view: ConfigView, role: discord.Role):
-        super().__init__(timeout=600)
-        self.panel, self.role = view, role
-
-    async def on_submit(self, interaction: discord.Interaction):
-        if not self.level.value.strip().isdigit() or int(self.level.value) < 1:
-            raise ConfigError("Le niveau doit être un nombre entier positif.")
-        level, role_id = int(self.level.value), self.role.id
-        await self.panel.save_whole(interaction, "Rôles de niveau", "—", f"Niveau {level} → <@&{role_id}>",
-                                   lambda data: cf.set_level_role(data, level, role_id))
-
-    async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
-        await report(interaction, error)
-
-
-class RemoveLevelRoleSelect(discord.ui.Select):
-    def __init__(self, roles: dict[int, int]):
-        super().__init__(placeholder="Retirer un rôle de niveau…", row=2, options=[
-            discord.SelectOption(label=f"Retirer : niveau {lvl}", value=str(lvl)) for lvl in list(roles)[:25]])
-
-    async def callback(self, interaction: discord.Interaction):
-        level = int(self.values[0])
-        role_id = cf.level_roles(self.view.editor.cfg).get(level)
-        await self.view.save_whole(interaction, "Rôles de niveau", f"Niveau {level} → <@&{role_id}>", "*retiré*",
-                                   lambda data: cf.set_level_role(data, level, None))

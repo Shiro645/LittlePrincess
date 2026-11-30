@@ -9,7 +9,7 @@ from discord import app_commands
 
 from ..gamedata import Hero, WeaponDef, normalize_name
 from ..services.collection import GameError
-from ..ui.format import ELEMENT_FR, ROLE_FR, stars
+from ..ui.format import ELEMENT_FR, ROLE_FR, stars_text as stars
 
 if TYPE_CHECKING:
     from ..client import LittlePrincess

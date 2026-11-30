@@ -2,8 +2,8 @@ import random
 import unittest
 
 from tests.helpers import make_config, make_data
-from bot.game.combat import (ACTION_GUARD, Battle, BossAttack, Fighter, FighterSpec, boss_turn, make_fighter,
-                             skill_cd_turns)
+from bot.game.combat import (ACTION_GUARD, ACTION_SKILL, Battle, BossAttack, Fighter, FighterSpec,
+                             boss_turn, make_fighter, skill_turns)
 from bot.game.simulate import estimate_damage, run_dummy
 from bot.game.teams import OwnedUnit, build_specs, party_effects, unit_stats
 
@@ -34,9 +34,45 @@ class CombatTest(unittest.TestCase):
         self.assertEqual(b.element_multiplier("basic", "fire"), 1.0)
         self.assertEqual(b.element_multiplier(None, "fire"), 1.0)
 
-    def test_skill_cooldown_turns(self):
-        self.assertEqual(skill_cd_turns(self.cfg, 11), 3)
-        self.assertEqual(skill_cd_turns(self.cfg, 1), 2)
+    def casts(self, cd, turns=40, leader=True, leader_only=False):
+        self.cfg.combat["initial_skill_cooldown"] = 0
+        self.cfg.combat["cc_skip_chance"] = 0
+        hero = make_fighter(spec("H", skill_cd=cd, leader=leader), 0)
+        target = make_fighter(spec("T", hp=10 ** 12, owner=2), 1)
+        battle = Battle(self.cfg, [hero, target], random.Random(1), leader_skill_only=leader_only)
+        count = 0
+        for _ in range(turns):
+            battle.start_round()
+            before = hero.damage["skill"]
+            battle.act(hero, ACTION_SKILL)
+            count += hero.damage["skill"] > before
+            battle.end_round()
+        return count
+
+    def test_skill_frequency_follows_real_cooldown(self):
+        # 4 s per turn, 40 turns = 160 s: a 10 s skill is cast 16 times, a 6 s one ~27, a 20 s one 8
+        self.assertEqual(self.casts(10), 16)
+        self.assertEqual(self.casts(20), 8)
+        self.assertIn(self.casts(6), (26, 27))
+        self.assertEqual(self.casts(2), 40)               # shorter than a turn: every turn, no stored charge
+        self.assertAlmostEqual(skill_turns(self.cfg, 10), 2.5)
+
+    def test_only_the_leader_casts_when_asked(self):
+        self.assertEqual(self.casts(10, leader=False, leader_only=True), 0)
+        self.assertEqual(self.casts(10, leader=True, leader_only=True), 16)
+        self.assertEqual(self.casts(10, leader=False, leader_only=False), 16)
+        specs = self.team(["seed-marina", "seed-plitvice", "119", "seed-nari"])
+        self.assertEqual([s.leader for s in specs], [True, False, False, False])
+        run = run_dummy(self.cfg, specs, 10, rng=random.Random(1))
+        self.assertGreater(run.team[0].damage["skill"], 0)
+        self.assertTrue(all(f.damage["skill"] == 0 for f in run.team[1:]))
+        # Colosseum too: the default battle only lets leaders cast
+        hp = self.cfg.combat.hp_multiplier.duel
+        battle = Battle(self.cfg, [make_fighter(s, 0, hp) for s in specs]
+                        + [make_fighter(s, 1, hp) for s in self.team(["seed-oghma", "seed-bari"], owner=2)],
+                        random.Random(2))
+        result = battle.run_auto(10)
+        self.assertTrue(all(f.damage["skill"] == 0 for f in result.fighters if not f.spec.leader))
 
     def test_duel_ends_with_winner(self):
         a = self.team(["seed-marina", "seed-plitvice", "119", "seed-nari"], owner=1)
@@ -65,7 +101,7 @@ class CombatTest(unittest.TestCase):
     def test_chain_triggers_on_state(self):
         cfg = self.cfg
         cfg.combat["cc_skip_chance"] = 0
-        attacker = make_fighter(spec("A", skill_state="downed", skill_mult=2.0, crit_chance=0), 0)
+        attacker = make_fighter(spec("A", skill_state="downed", skill_mult=2.0, crit_chance=0, leader=True), 0)
         chainer = make_fighter(spec("B", chain_start="downed", chain_end="airborne", chain_mult=3.0, crit_chance=0), 0)
         chainer2 = make_fighter(spec("C", chain_start="airborne", chain_mult=3.0, crit_chance=0), 0)
         target = make_fighter(spec("T", hp=10 ** 9, owner=2), 1)

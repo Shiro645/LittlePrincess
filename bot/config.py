@@ -393,7 +393,6 @@ def validate(cfg: dict) -> list[str]:
     number("gacha.featured_share", 0, 1)
     number("gacha.pity_hero", 0, 10 ** 6)
     number("gacha.pity_weapon", 0, 10 ** 6)
-    number("gacha.featured_change_weekday", 0, 6)
     number("gacha.featured_change_hour", 0, 23)
 
     for path in ("progression.max_level_by_stars", "progression.star_factor"):

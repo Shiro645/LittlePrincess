@@ -29,9 +29,10 @@ class DummyRun:
 
 def run_dummy(cfg, specs: list[FighterSpec], turns: int, element: Optional[str] = None,
               defense: Optional[int] = None, rng: Optional[random.Random] = None) -> DummyRun:
+    """Damage test against a dummy. Like in the game, only the leader uses its weapon skill."""
     team = [make_fighter(s, 0, float(cfg.combat.hp_multiplier.dummy)) for s in specs]
     dummy = make_dummy("Dummy", element, int(cfg.dummy.defense if defense is None else defense))
-    battle = Battle(cfg, team + [dummy], rng or random.Random())
+    battle = Battle(cfg, team + [dummy], rng or random.Random(), leader_skill_only=True)
     per_round: list[int] = []
     for _ in range(turns):
         before = sum(f.total_damage for f in team)

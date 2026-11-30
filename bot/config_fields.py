@@ -31,7 +31,7 @@ HIDDEN = (
 ADMIN_ONLY = ("roles.staff",)
 
 SECTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
-    "server": ("🖥️ Serveur", ("general", "channels", "roles", "level_roles", "gamedata", "update")),
+    "server": ("🖥️ Serveur", ("general", "channels", "roles", "gamedata", "update")),
     "economy": ("💰 Économie", ("start", "gacha", "gacha_rates", "duplicates", "shop", "gifts", "daily", "missions")),
     "progress": ("⭐ Progression", ("leveling", "titles", "achievements", "heroes", "weapons", "weapon_names")),
     "combat": ("⚔️ Combat", ("combat", "elements", "colosseum", "dummy")),
@@ -42,7 +42,6 @@ CATEGORIES = {
     "general": "🕒 Général",
     "channels": "📢 Salons",
     "roles": "🎭 Rôles",
-    "level_roles": "🎖️ Rôles de niveau",
     "gamedata": "📚 Données des héros",
     "update": "🔄 Mises à jour",
     "start": "🎒 Départ des joueurs",
@@ -180,10 +179,9 @@ FIELDS: list[Field] = [
     _f("gacha.ten_pull_min_weapon_rarity", "gacha", "x10 armes : rareté minimale garantie", min=1, max=5),
     _f("gacha.featured_share", "gacha", "Part des 3★ qui sont le héros vedette", "percent",
        "Sur la bannière vedette, part des 3★ (et des 5★ d'arme) qui sont le héros ou l'arme vedette.", max=1),
-    _f("gacha.featured_change_weekday", "gacha", "Changement de vedette : jour", "choice", min=None, choices=WEEKDAY_CHOICES),
-    _f("gacha.featured_change_hour", "gacha", "Changement de vedette : heure", max=23),
+    _f("gacha.featured_change_hour", "gacha", "Changement de vedette : heure", help="Le héros vedette (et son arme exclusive) change chaque jour à cette heure.", max=23),
     _f("gacha.featured_rotation", "gacha", "Rotation des héros vedettes", "list",
-       "Clés de héros 3★, une par ligne : une par semaine, dans l'ordre. Vide = un 3★ au hasard chaque semaine.",
+       "Clés de héros 3★, une par ligne : un héros par jour, dans l'ordre. Vide = tous les 3★ à tour de rôle.",
        min=None, item="text", max_items=200),
 
     *[_f(f"gacha.hero_rates.{r}", "gacha_rates", f"Héros {'★' * r} : taux (%)", "float",
@@ -235,8 +233,6 @@ FIELDS: list[Field] = [
     *_reward("leveling.reward_per_level", "leveling", "Chaque niveau"),
     _f("leveling.milestone_every", "leveling", "Bonus de palier tous les … niveaux", help="0 = pas de bonus de palier.", max=1000),
     *_reward("leveling.milestone_reward", "leveling", "Bonus de palier"),
-    _f("leveling.keep_previous_roles", "leveling", "Garder les rôles des paliers précédents", "bool",
-       "Non = le membre ne garde que le rôle de son palier le plus haut.", min=None),
     _f("leveling.minigame_xp.wordle_win", "leveling", "XP : victoire au wordle", max=100_000),
     _f("leveling.minigame_xp.duel", "leveling", "XP : duel au colisée", max=100_000),
     _f("leveling.minigame_xp.boss_participation", "leveling", "XP : participation au boss", max=100_000),
@@ -279,9 +275,10 @@ FIELDS: list[Field] = [
     _f("combat.damage_variance", "combat", "Variation aléatoire des dégâts", "percent", "±X % de dégâts au hasard.", max=1),
     _f("combat.normal_attack_multiplier", "combat", "Attaque normale : multiplicateur", "float", min=0.1, max=10),
     _f("combat.default_skill_multiplier", "combat", "Compétence (si l'API n'en dit rien)", "float", min=0.1, max=50),
-    _f("combat.seconds_per_turn", "combat", "Secondes de recharge par tour", "float",
-       "Les recharges de l'API sont en secondes : 1 tour = N secondes.", min=0.5, max=60),
-    _f("combat.min_skill_cooldown_turns", "combat", "Recharge minimum (tours)", min=1, max=20),
+    _f("combat.seconds_per_turn", "combat", "Durée d'un tour (secondes de jeu)", "float",
+       "Chaque tour fait avancer les recharges de N secondes : un héros à 6 s de recharge relance deux fois plus "
+       "souvent qu'un héros à 12 s, comme en jeu. Seul le leader de chaque équipe lance sa compétence d'arme.",
+       min=0.5, max=60),
     _f("combat.initial_skill_cooldown", "combat", "Recharge au début du combat", "choice",
        "Aléatoire : évite que tout le monde lance sa compétence au 1er tour.", min=None,
        choices=(("Aléatoire", "random"), ("Prête tout de suite", 0), ("1 tour", 1), ("2 tours", 2), ("3 tours", 3))),
@@ -510,25 +507,9 @@ def set_field(cfg: dict, field: Field, value: Any) -> dict:
     return cfg
 
 
-def level_roles(cfg: dict) -> dict[int, int]:
-    roles = (cfg.get("leveling") or {}).get("level_roles") or {}
-    return dict(sorted(((int(k), int(v)) for k, v in roles.items() if v), key=lambda kv: kv[0]))
-
-
-def set_level_role(cfg: dict, level: int, role_id: Optional[int]) -> dict:
-    roles = {str(k): v for k, v in level_roles(cfg).items()}
-    if role_id:
-        roles = {k: v for k, v in roles.items() if v != role_id}  # one level per role
-        roles[str(level)] = role_id
-    else:
-        roles.pop(str(level), None)
-    cfg.setdefault("leveling", {})["level_roles"] = dict(sorted(roles.items(), key=lambda kv: int(kv[0])))
-    return cfg
-
-
 def covered_paths() -> set[str]:
-    """Every config.json path handled by the editor (fields, hidden keys, level roles)."""
-    return {f.key for f in FIELDS} | set(HIDDEN) | {"leveling.level_roles"}
+    """Every config.json path handled by the editor (fields and hidden keys)."""
+    return {f.key for f in FIELDS} | set(HIDDEN)
 
 
 def is_covered(path: str) -> bool:

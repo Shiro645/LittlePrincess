@@ -30,9 +30,11 @@ log = logging.getLogger(__name__)
 LIVE_GRACE = timedelta(minutes=30)   # if the bot starts late, the live raid can still begin
 ACTION_LABELS = {ACTION_ATTACK: "⚔️ Attaque", ACTION_SKILL: "✨ Compétence", ACTION_GUARD: "🛡️ Garde",
                  ACTION_AUTO: "🤖 Auto"}
-ACTION_HELP = ("⚔️ **Attaque** : attaque normale renforcée, sans compétence · ✨ **Compétence** : les compétences "
-               "prêtes sont lancées (et déclenchent les chaînes), les autres héros attaquent · 🛡️ **Garde** : "
-               "dégâts subis réduits, les soutiens soignent")
+ACTION_HELP = ("⚔️ **Attaque** : attaque normale renforcée, sans compétence\n"
+               "✨ **Compétence** : ton leader 👑 lance sa compétence d'arme si elle est prête (et déclenche les "
+               "chaînes), les autres héros attaquent\n"
+               "🛡️ **Garde** : dégâts subis réduits, les soutiens soignent\n"
+               "-# Seul le leader a une compétence d'arme, rechargée selon son vrai temps de recharge en jeu.")
 
 
 def boss_def(cfg, boss_id: str) -> dict:
@@ -75,7 +77,7 @@ class Raid:
         self.attacks = boss_attacks(boss)
         self.fighter = boss_fighter(boss, hp, hp_max)
         self.fighter.max_hp = hp_max
-        self.battle = Battle(cog.bot.cfg, [self.fighter], random.Random())
+        self.battle = Battle(cog.bot.cfg, [self.fighter], random.Random(), leader_skill_only=True)
         self.participants: dict[int, list[Fighter]] = {}
         self.names: dict[int, str] = {}
         self.actions: dict[int, str] = {}
@@ -91,12 +93,16 @@ class Raid:
     def team_status(self, user_id: int) -> str:
         parts = []
         for f in self.participants.get(user_id, []):
+            crown = "👑 " if f.spec.leader else ""
             if not f.alive:
-                parts.append(f"💀 {f.name}")
+                parts.append(f"💀 {crown}~~{f.name}~~")
                 continue
-            skill = "✨ prête" if f.skill_cd_left <= 0 else f"⏳ {f.skill_cd_left} t."
-            parts.append(f"{f.name} ❤️ {int(f.hp_ratio * 100)} % {skill}")
-        return " · ".join(parts)
+            line = f"{crown}**{f.name}** ❤️ {int(f.hp_ratio * 100)} %"
+            if f.spec.leader:
+                turns = self.battle.turns_until_skill(f)
+                line += " · ✨ compétence prête" if turns == 0 else f" · ⏳ compétence dans {turns} tour{'s' if turns > 1 else ''}"
+            parts.append(line)
+        return "\n".join(parts)
 
     async def join(self, member: discord.Member) -> str:
         bot = self.cog.bot
@@ -510,7 +516,7 @@ class Boss(commands.Cog):
         fighter = boss_fighter(boss, hp if hp > 0 else hp_max or 1, hp_max or 1)
         dead_already = event["killed"] or hp <= 0
         team = [make_fighter(s, 0, float(cfg.combat.hp_multiplier.boss)) for s in specs]
-        battle = Battle(cfg, team + [fighter], random.Random())
+        battle = Battle(cfg, team + [fighter], random.Random(), leader_skill_only=True)
         attacks = boss_attacks(boss)
         for _ in range(int(cfg.boss.solo_turns)):
             if not fighter.alive or not any(f.alive for f in team):

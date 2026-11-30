@@ -17,18 +17,37 @@ from ..ui import format as ui
 from ._common import bot_of, hero_autocomplete, resolve_hero
 
 STATUS_EMOJI = {wordle.OK: "🟩", wordle.NO: "🟥", wordle.UP: "🔼", wordle.DOWN: "🔽"}
+COLUMNS = "élément · rôle · rareté · arme · début de chaîne · fin de chaîne"
 
 
 def describe_value(cfg, attribute: str, value) -> str:
     if attribute == "element":
-        return f"{ui.ELEMENT_EMOJI.get(value, '')} {ui.ELEMENT_FR.get(value, value)}"
+        return ui.element(value)
     if attribute == "role":
-        return ui.ROLE_FR.get(value, value)
+        return ui.role(value)
     if attribute == "rarity":
-        return ui.stars(value)
+        return ui.rarity(value)
     if attribute == "weapon_type":
         return cfg.weapons.type_names.get(value, value)
     return ui.STATE_FR.get(value, "—")
+
+
+def knowledge_line(cfg, k: wordle.Knowledge) -> str:
+    """'**Élément** · ✅ Feu' / '**Rôle** · ❌ Tank, Soutien' / '**Rareté** · au moins ★★'"""
+    if k.known:
+        text = f"✅ {describe_value(cfg, k.attribute, k.found)}"
+    elif k.attribute == "rarity" and (k.low or k.high < 99):
+        if k.low and k.high < 99:
+            text = f"entre {ui.rarity(k.low)} et {ui.rarity(k.high)}"
+        elif k.low:
+            text = f"au moins {ui.rarity(k.low)}"
+        else:
+            text = f"au plus {ui.rarity(k.high)}"
+    elif k.excluded:
+        text = "❌ " + ", ".join(describe_value(cfg, k.attribute, v) for v in k.excluded)
+    else:
+        text = "❔"
+    return f"**{k.label}** · {text}"
 
 
 class Wordle(commands.Cog):
@@ -48,19 +67,49 @@ class Wordle(commands.Cog):
     def board(self, guesses: list[str], answer_key: str, solved: bool, max_attempts: int) -> discord.Embed:
         cfg, data = self.bot.cfg, self.bot.data
         answer = data.hero(answer_key)
-        header = " · ".join(label for _, label in wordle.ATTRIBUTES)
-        e = ui.embed(cfg, "🧩 Wordle des héros", f"Essais : {len(guesses)}/{max_attempts}\n*{header}*")
-        for key in guesses:
-            hero = data.hero(key)
-            if hero is None:
-                continue
-            clues = wordle.compare(hero, answer)
-            line = "  ".join(f"{STATUS_EMOJI[c.status]} {describe_value(cfg, c.attribute, c.value)}" for c in clues)
-            e.add_field(name=("✅ " if key == answer_key else "") + hero.name, value=line, inline=False)
+        heroes = [h for h in (data.hero(k) for k in guesses) if h is not None]
+        left = max_attempts - len(guesses)
+        e = ui.embed(cfg, "🧩 Wordle des héros",
+                     f"Essai **{len(guesses)}** / {max_attempts} · il te reste **{left}** essai{'s' if left > 1 else ''}")
+        if heroes:
+            last = heroes[-1]
+            e.add_field(name=f"Dernier essai : {last.name}", inline=False, value="\n".join(
+                f"{STATUS_EMOJI[c.status]} {c.label} · {describe_value(cfg, c.attribute, c.value)}"
+                for c in wordle.compare(last, answer)))
+            if not solved:
+                e.add_field(name="Ce que tu sais sur le héros", inline=False, value="\n".join(
+                    knowledge_line(cfg, k) for k in wordle.knowledge(heroes, answer)))
+            e.add_field(name="Tes essais", inline=False, value="\n".join(
+                f"`{i + 1}.` {''.join(STATUS_EMOJI[c.status] for c in wordle.compare(h, answer))}　**{h.name}**"
+                for i, h in enumerate(heroes)))
+        else:
+            e.add_field(name="Comment jouer", inline=False, value=(
+                "Propose un héros avec `/wordle deviner`. Pour chaque critère tu sauras si c'est juste 🟩 ou "
+                "faux 🟥 (🔼 / 🔽 pour la rareté), et le bot résume ce que tu as appris."))
         if not solved and len(guesses) >= int(cfg.wordle.hint_after) and answer.party_text:
-            e.add_field(name="💡 Indice — buff d'équipe", value=answer.party_text, inline=False)
-        e.set_footer(text="🟩 correct · 🟥 incorrect · 🔼 rareté plus haute · 🔽 plus basse")
+            e.add_field(name="💡 Indice : buff d'équipe du héros", value=answer.party_text[:1024], inline=False)
+        e.set_footer(text=f"Ordre des cases : {COLUMNS}\n🟩 juste · 🟥 faux · 🔼 plus rare · 🔽 moins rare")
         return e
+
+    async def state(self, user_id: int, day: str) -> tuple[list[str], bool]:
+        row = await self.bot.db.fetchone("SELECT guesses, solved FROM wordle WHERE user_id = ? AND day = ?",
+                                         (user_id, day))
+        return (json.loads(row["guesses"]), bool(row["solved"])) if row else ([], False)
+
+    @wordle.command(name="grille", description="Revoir ta grille du jour")
+    async def grille(self, interaction: discord.Interaction) -> None:
+        bot = bot_of(interaction)
+        cfg = bot.cfg
+        day = timeutil.day_key(cfg)
+        answer_key = await self.answer_for(day)
+        guesses, solved = await self.state(interaction.user.id, day)
+        max_attempts = int(cfg.wordle.max_attempts)
+        e = self.board(guesses, answer_key, solved, max_attempts)
+        if solved or len(guesses) >= max_attempts:
+            answer = bot.data.hero(answer_key)
+            e.description = (f"{'🎉 Trouvé' if solved else '😢 Perdu'} : c'était **{answer.name}**.\n"
+                             f"Nouveau héros {timeutil.discord_ts(timeutil.next_reset(cfg))}.")
+        await interaction.response.send_message(embed=e, ephemeral=True)
 
     @wordle.command(name="deviner", description="Propose un héros pour le wordle du jour")
     @app_commands.describe(heros="Ta proposition")
@@ -108,12 +157,13 @@ class Wordle(commands.Cog):
         e = self.board(guesses, answer_key, solved, max_attempts)
         answer = bot.data.hero(answer_key)
         if solved:
-            e.description = (f"🎉 Bravo, c'était **{answer.name}** ! Trouvé en {len(guesses)} essai(s).\n"
+            e.description = (f"🎉 Bravo, c'était **{answer.name}** ! Trouvé en **{len(guesses)}** essai(s).\n"
                              f"Récompense : {format_rewards(reward)}")
             if answer.image_url:
                 e.set_thumbnail(url=answer.image_url)
         elif len(guesses) >= max_attempts:
-            e.description = f"😢 Perdu ! C'était **{answer.name}**. Nouveau héros {timeutil.discord_ts(timeutil.next_reset(cfg))}."
+            e.description = (f"😢 Perdu ! C'était **{answer.name}**.\n"
+                             f"Nouveau héros {timeutil.discord_ts(timeutil.next_reset(cfg))}.")
         await interaction.response.send_message(embed=e, ephemeral=True)
         if solved:
             channel = bot.channel("wordle") or interaction.channel
@@ -132,8 +182,9 @@ class Wordle(commands.Cog):
         day = timeutil.day_key(bot.cfg)
         rows = await bot.db.fetchall("SELECT user_id, guesses FROM wordle WHERE day = ? AND solved = 1", (day,))
         ranked = sorted(rows, key=lambda r: len(json.loads(r["guesses"])))
-        lines = [f"`{i + 1}.` **{await bot.display_name(r['user_id'])}** — {len(json.loads(r['guesses']))} essai(s)"
-                 for i, r in enumerate(ranked)]
+        medals = ["🥇", "🥈", "🥉"]
+        lines = [f"{medals[i] if i < 3 else f'`{i + 1}.`'} **{await bot.display_name(r['user_id'])}** · "
+                 f"{len(json.loads(r['guesses']))} essai(s)" for i, r in enumerate(ranked)]
         await interaction.response.send_message(
             embed=ui.embed(bot.cfg, f"🧩 Wordle du {day}", "\n".join(lines) or "Personne n'a encore trouvé !"))
 

@@ -73,21 +73,46 @@ async def fetch_remote_version(repository: str, branch: str, user_agent: str) ->
             return extract_version(await resp.text())
 
 
+# Container name used in docker-compose.yml: it resolves even when the compose service was renamed
+WATCHTOWER_FALLBACK_URL = "http://littleprincess-watchtower:8080"
+
+
+def watchtower_urls(url: str) -> list[str]:
+    """The configured Watchtower URL first, then the container name as a fallback."""
+    urls = []
+    for candidate in (url, WATCHTOWER_FALLBACK_URL):
+        candidate = (candidate or "").strip().rstrip("/")
+        if candidate and candidate not in urls:
+            urls.append(candidate)
+    return urls
+
+
 async def trigger_watchtower(url: str, timeout_s: float = 600) -> tuple[bool, str]:
     """Ask Watchtower to update the bot. The bot will most likely be stopped during the call."""
+    import asyncio
+
     import aiohttp
 
     token = os.getenv("WATCHTOWER_TOKEN", "").strip()
     if not token:
         return False, "WATCHTOWER_TOKEN n'est pas défini dans .env"
     timeout = aiohttp.ClientTimeout(total=timeout_s)
-    try:
-        async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.post(f"{url.rstrip('/')}/v1/update",
-                                    headers={"Authorization": f"Bearer {token}"}) as resp:
-                body = (await resp.text())[:300]
-                if resp.status == 200:
-                    return True, body
-                return False, f"HTTP {resp.status} : {body}"
-    except aiohttp.ClientError as exc:
-        return False, f"Watchtower injoignable ({exc}). Vérifie que le container watchtower tourne."
+    errors = []
+    async with aiohttp.ClientSession(timeout=timeout) as session:
+        for base in watchtower_urls(url):
+            try:
+                async with session.post(f"{base}/v1/update",
+                                        headers={"Authorization": f"Bearer {token}"}) as resp:
+                    body = (await resp.text())[:300]
+                    if resp.status == 200:
+                        return True, body
+                    return False, f"HTTP {resp.status} : {body}"
+            except aiohttp.ClientConnectorError as exc:
+                # Unknown host or refused connection: try the next address
+                log.warning("Watchtower unreachable at %s: %s", base, exc)
+                errors.append(f"{base} : {exc}")
+            except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+                return False, f"Erreur en contactant Watchtower ({exc or type(exc).__name__})."
+    return False, ("Watchtower injoignable (" + " ; ".join(errors) + "). Vérifie que le container "
+                   "littleprincess-watchtower tourne et qu'il est sur le même réseau Docker que le bot "
+                   "(pas de `network_mode: bridge`).")
