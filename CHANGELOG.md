@@ -4,6 +4,11 @@
 written in French for the players. To release: bump __version__ in bot/__init__.py and add a
 section at the top of this file. -->
 
+## [1.5.1] - Recrutement en une étape
+- 🏰 Le bouton « Je veux rejoindre une guilde » ouvre **directement le formulaire** : plus besoin de passer par un deuxième salon et un deuxième bouton
+- 🕐 Le rôle « En attente » est donné à l'envoi du formulaire
+- 🧹 Staff : le salon des demandes ne sert plus, vous pouvez le supprimer (l'ancien bouton « Demander à rejoindre » marche encore en attendant)
+
 ## [1.5.0] - Recrutement de l'alliance
 - 🏰 **Recrutement** : bouton « Je veux rejoindre une guilde » dans le salon de bienvenue, puis formulaire de demande (pseudo en jeu, niveau, puissance, disponibilités, guilde souhaitée)
 - 📨 Chaque demande ouvre un **ticket privé** pour les admins avec la fiche du joueur et ses rôles

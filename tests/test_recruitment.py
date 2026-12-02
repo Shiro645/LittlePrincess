@@ -138,6 +138,38 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         ok.channel.edit.assert_awaited_with(archived=True, locked=True)
         self.assertIn("Kanterbury", player.send.await_args.args[0])
 
+    async def test_welcome_button_opens_form_directly(self):
+        from bot.cogs.recruitment import RequestModal, RequestView, WelcomeView, open_form
+        from bot.services.collection import GameError
+        player = self.member(50, [12])
+        server = MagicMock()
+        server.get_role.side_effect = lambda rid: self.roles.get(rid)
+        tickets = MagicMock(spec=self.discord.TextChannel)
+        self.bot.cfg.recruitment.channels["tickets"] = 300
+        self.bot.get_channel = lambda cid: tickets if cid == 300 else None
+
+        # The welcome button (and the old "Demander à rejoindre" panel) open the form at once, no role yet
+        for view in (WelcomeView(), RequestView()):
+            interaction = self.interaction(player, server)
+            interaction.response.send_modal = AsyncMock()
+            await view.children[0].callback(interaction)
+            self.assertIsInstance(interaction.response.send_modal.await_args.args[0], RequestModal)
+        player.add_roles.assert_not_awaited()
+
+        # A request already open: no second form
+        await self.new_ticket(50)
+        interaction = self.interaction(player, server)
+        interaction.response.send_modal = AsyncMock()
+        with self.assertRaises(GameError):
+            await open_form(interaction)
+        interaction.response.send_modal.assert_not_awaited()
+
+        # Already a member of a guild: no form either
+        interaction = self.interaction(self.member(51, [13, 100]), server)
+        interaction.response.send_modal = AsyncMock()
+        with self.assertRaises(GameError):
+            await open_form(interaction)
+
     async def test_refuse_removes_pending(self):
         from bot.cogs.recruitment import TicketButton
         tid = await self.new_ticket()

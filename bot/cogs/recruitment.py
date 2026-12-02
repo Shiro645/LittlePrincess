@@ -1,12 +1,12 @@
 """Alliance recruitment: welcome button, request form, private ticket, orientation and validation.
 
 Flow:
-1. #bienvenue: "Je veux rejoindre une guilde" gives the Pending role.
-2. #demande-de-guilde: "Demander à rejoindre" opens a form (in-game name, level, power, availability, wanted guild).
-3. The form opens a private thread in #tickets-de-demande with the player's card, mentioning the admins.
-4. In the ticket: "Envoyer vers : [guilde]" (DM with the exact guild name), "Liste d'attente" (DM), "Refuser"
+1. #bienvenue: "Je veux rejoindre une guilde" opens the form (in-game name, level, power, availability, wanted guild).
+2. Sending the form gives the Pending role and opens a private thread in #tickets-de-demande with the player's
+   card, mentioning the admins.
+3. In the ticket: "Envoyer vers : [guilde]" (DM with the exact guild name), "Liste d'attente" (DM), "Refuser"
    (DM, Pending role removed, ticket closed).
-5. "Valider" (admins, or a leader/officer of that guild): Pending and Recruit removed, Member + guild role
+4. "Valider" (admins, or a leader/officer of that guild): Pending and Recruit removed, Member + guild role
    given, welcome DM, ticket closed.
 
 Every button keeps working after a restart: the static panels use fixed custom ids and the ticket controls
@@ -30,7 +30,7 @@ from ._common import bot_of, staff_only
 log = logging.getLogger(__name__)
 
 WELCOME_ID = "lp:rec:welcome"
-REQUEST_ID = "lp:rec:request"
+REQUEST_ID = "lp:rec:request"      # former second panel (#demande-de-guilde), kept so old messages still work
 OPEN_STATUSES = ("open", "oriented", "waiting")
 STATUS_COLOR = {"open": 0x5865F2, "oriented": 0xFEE75C, "waiting": 0xEB9F45, "accepted": 0x57F287, "refused": 0xED4245}
 ANSWERS = (("ign", "Pseudo en jeu"), ("level", "Niveau du compte"), ("power", "Puissance"),
@@ -215,8 +215,27 @@ async def close_thread(channel) -> None:
 
 
 # ---------------------------------------------------------------------------
-#  Public panels (#bienvenue, #demande-de-guilde)
+#  Public panel (#bienvenue)
 # ---------------------------------------------------------------------------
+
+async def open_form(interaction: discord.Interaction) -> None:
+    """Open the request form, unless the player cannot apply right now."""
+    bot = bot_of(interaction)
+    cfg = rcfg(bot)
+    member = interaction.user
+    if not cfg.enabled:
+        raise GameError("Le recrutement est fermé pour le moment.")
+    if not isinstance(member, discord.Member) or interaction.guild is None:
+        return
+    if role_of(interaction.guild, cfg.roles.member) in member.roles:
+        raise GameError("Tu fais déjà partie d'une guilde de l'alliance.")
+    if await open_ticket(bot, member.id):
+        raise GameError("Tu as déjà une demande en cours : un admin va te répondre en MP.")
+    if not isinstance(bot.get_channel(int(cfg.channels.tickets or 0)), discord.TextChannel):
+        raise GameError("Le recrutement n'est pas encore configuré (salon des tickets) : préviens un admin.")
+    names = ", ".join(g["name"] for g in alliance_guilds(bot))
+    await interaction.response.send_modal(RequestModal(names))
+
 
 class WelcomeView(GuardedView):
     def __init__(self):
@@ -225,51 +244,19 @@ class WelcomeView(GuardedView):
     @discord.ui.button(label="Je veux rejoindre une guilde", emoji="🏰", style=discord.ButtonStyle.success,
                        custom_id=WELCOME_ID)
     async def join(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        bot = bot_of(interaction)
-        member = interaction.user
-        cfg = rcfg(bot)
-        if not cfg.enabled:
-            raise GameError("Le recrutement est fermé pour le moment.")
-        if not isinstance(member, discord.Member) or interaction.guild is None:
-            return
-        server = interaction.guild
-        if role_of(server, cfg.roles.member) in member.roles:
-            raise GameError("Tu fais déjà partie d'une guilde de l'alliance.")
-        pending = role_of(server, cfg.roles.pending)
-        if pending is None:
-            raise GameError("Le rôle « En attente » n'est pas configuré : préviens un admin (`/config` → Alliance).")
-        error = await change_roles(member, [pending], [], "Recrutement : veut rejoindre une guilde")
-        if error:
-            log.warning("Recruitment: %s", error)
-            raise GameError("Impossible de te donner le rôle pour le moment, préviens un admin.")
-        request = f"<#{cfg.channels.request}>" if cfg.channels.request else "le salon des demandes"
-        await interaction.response.send_message(
-            f"✅ Tu as maintenant le rôle {pending.mention}.\nRends-toi dans {request} et clique sur "
-            "**Demander à rejoindre** pour remplir ta demande.", ephemeral=True)
+        await open_form(interaction)
 
 
 class RequestView(GuardedView):
+    """Former second panel: no longer posted, still answers on messages posted before v1.5.1."""
+
     def __init__(self):
         super().__init__(timeout=None)
 
     @discord.ui.button(label="Demander à rejoindre", emoji="📝", style=discord.ButtonStyle.primary,
                        custom_id=REQUEST_ID)
     async def request(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        bot = bot_of(interaction)
-        cfg = rcfg(bot)
-        member = interaction.user
-        if not cfg.enabled:
-            raise GameError("Le recrutement est fermé pour le moment.")
-        if not isinstance(member, discord.Member) or interaction.guild is None:
-            return
-        if role_of(interaction.guild, cfg.roles.member) in member.roles:
-            raise GameError("Tu fais déjà partie d'une guilde de l'alliance.")
-        if await open_ticket(bot, member.id):
-            raise GameError("Tu as déjà une demande en cours : un admin va te répondre en MP.")
-        if not isinstance(bot.get_channel(int(cfg.channels.tickets or 0)), discord.TextChannel):
-            raise GameError("Le recrutement n'est pas encore configuré (salon des tickets) : préviens un admin.")
-        names = ", ".join(g["name"] for g in alliance_guilds(bot))
-        await interaction.response.send_modal(RequestModal(names))
+        await open_form(interaction)
 
 
 class RequestModal(discord.ui.Modal, title="Demande pour rejoindre une guilde"):
@@ -304,7 +291,9 @@ class RequestModal(discord.ui.Modal, title="Demande pour rejoindre une guilde"):
         answers = {"ign": self.ign.value.strip(), "level": self.level.value.strip(), "power": self.power.value.strip(),
                    "availability": self.availability.value.strip(), "wanted": self.wanted.value.strip()}
         if isinstance(member, discord.Member):
-            await change_roles(member, [role_of(server, cfg.roles.pending)], [], "Recrutement : demande envoyée")
+            error = await change_roles(member, [role_of(server, cfg.roles.pending)], [], "Recrutement : demande envoyée")
+            if error:
+                log.warning("Recruitment: %s", error)
         ticket_id = await bot.db.insert("INSERT INTO recruit_tickets (user_id, answers) VALUES (?, ?)",
                                         (member.id, json.dumps(answers, ensure_ascii=False)))
         try:
@@ -519,31 +508,26 @@ class Recruitment(commands.Cog):
     async def cog_unload(self) -> None:
         self.bot.remove_dynamic_items(SendSelect, TicketButton)
 
-    @recrutement.command(name="installer", description="Poster les boutons de bienvenue et de demande")
+    @recrutement.command(name="installer", description="Poster le bouton de recrutement dans le salon de bienvenue")
     @staff_only()
     async def installer(self, interaction: discord.Interaction) -> None:
         bot = bot_of(interaction)
         cfg = rcfg(bot)
-        missing = [label for key, label in (("welcome", "salon de bienvenue"), ("request", "salon des demandes"),
-                                            ("tickets", "salon des tickets")) if not cfg.channels.get(key)]
+        missing = [label for key, label in (("welcome", "salon de bienvenue"), ("tickets", "salon des tickets"))
+                   if not cfg.channels.get(key)]
         if not cfg.roles.pending:
             missing.append("rôle « En attente »")
         if missing:
             raise GameError("À régler d'abord dans `/config` → 🏰 Alliance : " + ", ".join(missing) + ".")
-        welcome = bot.get_channel(int(cfg.channels.welcome))
-        request = bot.get_channel(int(cfg.channels.request))
-        e1 = ui.embed(bot.cfg, "🏰 Rejoindre une guilde de l'alliance", cfg.messages.welcome_panel)
-        e2 = ui.embed(bot.cfg, "📝 Demande pour rejoindre une guilde", cfg.messages.request_panel)
+        channel = bot.get_channel(int(cfg.channels.welcome))
+        if not isinstance(channel, (discord.TextChannel, discord.Thread)):
+            raise GameError("Le salon de bienvenue configuré est introuvable.")
+        embed = ui.embed(bot.cfg, "🏰 Rejoindre une guilde de l'alliance", cfg.messages.welcome_panel)
         guilds = alliance_guilds(bot)
         if guilds:
-            e2.add_field(name="Nos guildes", value="\n".join(f"🏰 **{g['name']}**" for g in guilds)[:1024])
-        done = []
-        for channel, embed, view in ((welcome, e1, WelcomeView()), (request, e2, RequestView())):
-            if not isinstance(channel, (discord.TextChannel, discord.Thread)):
-                raise GameError("Un des salons configurés est introuvable.")
-            await channel.send(embed=embed, view=view)
-            done.append(channel.mention)
-        await interaction.response.send_message(f"✅ Boutons postés dans {' et '.join(done)}.", ephemeral=True)
+            embed.add_field(name="Nos guildes", value="\n".join(f"🏰 **{g['name']}**" for g in guilds)[:1024])
+        await channel.send(embed=embed, view=WelcomeView())
+        await interaction.response.send_message(f"✅ Bouton posté dans {channel.mention}.", ephemeral=True)
 
     @recrutement.command(name="tickets", description="Demandes de recrutement en cours")
     @staff_only()
