@@ -328,6 +328,7 @@
   ],
   "recruitment": {
     "enabled": true,
+    "waitlist_reminder_days": 7,
     "channels": {
       "request": 0,
       "tickets": 0,

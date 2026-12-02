@@ -17,7 +17,7 @@ from typing import Any, Callable, Optional, TypeVar
 log = logging.getLogger(__name__)
 T = TypeVar("T")
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS players (
@@ -172,7 +172,9 @@ CREATE TABLE IF NOT EXISTS recruit_tickets (
     answers     TEXT NOT NULL,                    -- form answers (JSON)
     handled_by  INTEGER,
     created_at  TEXT NOT NULL DEFAULT (datetime('now')),
-    closed_at   TEXT
+    closed_at   TEXT,
+    waiting_since TEXT,                           -- put on the waitlist at
+    reminded_at TEXT                              -- staff last reminded of the waitlisted player at
 );
 CREATE INDEX IF NOT EXISTS recruit_tickets_user ON recruit_tickets (user_id, status);
 
@@ -181,6 +183,12 @@ CREATE TABLE IF NOT EXISTS meta (
     value TEXT
 );
 """
+
+
+def add_column(conn: sqlite3.Connection, table: str, column: str, decl: str) -> None:
+    """Add a column unless it exists (new databases already have it from SCHEMA)."""
+    if column not in {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
 
 
 class Database:
@@ -205,8 +213,10 @@ class Database:
             conn.execute("PRAGMA synchronous=NORMAL")
             conn.executescript(SCHEMA)
             current = conn.execute("PRAGMA user_version").fetchone()[0]
+            if current < 2:
+                add_column(conn, "recruit_tickets", "waiting_since", "TEXT")
+                add_column(conn, "recruit_tickets", "reminded_at", "TEXT")
             if current < SCHEMA_VERSION:
-                # Future migrations go here (if current < 2: ...)
                 conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             self._conn = conn
 

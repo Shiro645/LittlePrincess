@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from typing import Optional
 
 import discord
@@ -14,9 +13,8 @@ from ..services.collection import GameError
 from ..services.players import credit_sync, debit_sync, ensure_sync, format_rewards
 from ..ui import format as ui
 from ..ui.format import num
+from ..ui.views import BaseView
 from ._common import bot_of
-
-log = logging.getLogger(__name__)
 
 TYPE_REWARD = {"gems": "gems", "hero_ticket": "hero_tickets", "weapon_ticket": "weapon_tickets"}
 TYPE_EMOJI = {"gems": "💎", "hero_ticket": "🎫", "weapon_ticket": "🎟️", "star_up": "🌟"}
@@ -26,6 +24,7 @@ MAX_QUANTITY = 50
 
 
 def period_key(cfg, period: str) -> str:
+    """The purchase-limit period an item is counted in right now ("d:2026-12-02", "w:2026-W49" or "all")."""
     if period == "day":
         return "d:" + timeutil.day_key(cfg)
     if period == "week":
@@ -54,10 +53,15 @@ def item_gives(item: dict) -> str:
     return kind
 
 
-async def bought_count(bot, user_id: int, item: dict) -> int:
-    period = period_key(bot.cfg, str(item.get("limit_period", "none")))
-    return await bot.db.fetchval("SELECT count FROM shop_purchases WHERE user_id = ? AND item_id = ? AND period = ?",
-                                 (user_id, item["id"], period), 0)
+def item_period(cfg, item: dict) -> str:
+    return period_key(cfg, str(item.get("limit_period", "none")))
+
+
+async def bought_counts(bot, user_id: int, items: list[dict]) -> dict[str, int]:
+    """How many of each item the player bought in its current period (one query)."""
+    rows = await bot.db.fetchall("SELECT item_id, period, count FROM shop_purchases WHERE user_id = ?", (user_id,))
+    bought = {(r["item_id"], r["period"]): r["count"] for r in rows}
+    return {item["id"]: bought.get((item["id"], item_period(bot.cfg, item)), 0) for item in items}
 
 
 def remaining(item: dict, bought: int) -> Optional[int]:
@@ -78,7 +82,7 @@ async def buy(bot, user_id: int, item: dict, quantity: int, hero=None) -> tuple[
     kind = item["type"]
     if kind == "star_up" and hero is None:
         raise GameError("Choisis d'abord le héros à éveiller.")
-    period = period_key(cfg, str(item.get("limit_period", "none")))
+    period = item_period(cfg, item)
     limit = int(item.get("limit", 0) or 0)
     price = {k: int(v) * quantity for k, v in item["price"].items()}
 
@@ -115,11 +119,14 @@ async def buy(bot, user_id: int, item: dict, quantity: int, hero=None) -> tuple[
 #  Shop panel (ephemeral): item list -> item card with quantity and "Acheter"
 # ---------------------------------------------------------------------------
 
-class ShopView(discord.ui.View):
+class ShopView(BaseView):
+    not_yours = "Cette boutique n'est pas la tienne : tape `/boutique`."
+
     def __init__(self, bot, user_id: int, item_id: Optional[str] = None, quantity: int = 1,
                  hero_key: Optional[str] = None):
         super().__init__(timeout=600)
         self.bot, self.user_id = bot, user_id
+        self.owners = (user_id,)
         self.item_id, self.quantity, self.hero_key = item_id, quantity, hero_key
 
     @property
@@ -129,18 +136,11 @@ class ShopView(discord.ui.View):
         except GameError:
             return None
 
-    async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id != self.user_id:
-            await interaction.response.send_message("Cette boutique n'est pas la tienne : tape `/boutique`.",
-                                                    ephemeral=True)
-            return False
-        return True
-
     async def on_error(self, interaction: discord.Interaction, error: Exception, item: discord.ui.Item) -> None:
         if isinstance(error, GameError):
             await self.render(interaction, f"❌ {error}")
             return
-        await interaction.client.report_unexpected(interaction, error)
+        await super().on_error(interaction, error, item)
 
     # -- screens ------------------------------------------------------------------
 
@@ -152,17 +152,16 @@ class ShopView(discord.ui.View):
         wallet = (f"💎 **{num(player['gems'])}**　🪙 **{num(player['gold'])}**　"
                   f"🎫 **{player['hero_tickets']}**　🎟️ **{player['weapon_tickets']}**")
         items = list(cfg.shop["items"])
-        counts = {i["id"]: await bought_count(bot, self.user_id, i) for i in items}
+        counts = await bought_counts(bot, self.user_id, items)
         self.add_item(ItemSelect(items, counts, self.item_id))
         item = self.item
         if item is None:
             blocks = [f"{item_emoji(i)} **{i['name']}**\n"
                       f"　Prix : {format_rewards(i['price'])}　·　Reste : {stock_text(i, counts[i['id']])}"
                       for i in items]
-            e = ui.embed(cfg, "🛒 Boutique de la guilde", f"Ton porte-monnaie : {wallet}\n\n" + "\n\n".join(blocks))
+            e = ui.embed(cfg, "🛒 Boutique de la guilde", (f"{note}\n\n" if note else "")
+                         + f"Ton porte-monnaie : {wallet}\n\n" + "\n\n".join(blocks))
             e.set_footer(text="Choisis un article dans le menu pour l'acheter.")
-            if note:
-                e.description = f"{note}\n\n{e.description}"
             return e
 
         left = remaining(item, counts[item["id"]])
@@ -189,9 +188,7 @@ class ShopView(discord.ui.View):
                   "", f"Ton porte-monnaie : {wallet}"]
         if not affordable:
             lines.append("⚠️ Pas assez de ressources pour cette quantité.")
-        e = ui.embed(cfg, f"{item_emoji(item)} {item['name']}", "\n".join(lines))
-        if note:
-            e.description = f"{note}\n\n{e.description}"
+        e = ui.embed(cfg, f"{item_emoji(item)} {item['name']}", (f"{note}\n\n" if note else "") + "\n".join(lines))
         sold_out = left == 0
         self.add_item(QuantityButton(-1, disabled=self.quantity <= 1 or sold_out))
         self.add_item(QuantityButton(+1, disabled=self.quantity >= max_qty or sold_out))

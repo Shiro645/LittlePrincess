@@ -57,7 +57,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         return member
 
     def test_who_can_validate(self):
-        from bot.cogs.recruitment import can_manage, can_validate
+        from bot.cogs.recruitment.common import can_manage, can_validate
         admin = self.member(1, [20])
         leader_k = self.member(2, [21, 100])
         officer_i = self.member(3, [22, 200])
@@ -77,7 +77,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
                                     (user_id, json.dumps(answers)))
 
     async def test_ticket_card_and_controls(self):
-        from bot.cogs.recruitment import ticket_embed, ticket_view
+        from bot.cogs.recruitment.tickets import ticket_embed, ticket_view
         tid = await self.new_ticket()
         ticket = await self.db.fetchone("SELECT * FROM recruit_tickets WHERE id = ?", (tid,))
         player = self.member(50, [12])
@@ -104,7 +104,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         return interaction
 
     async def test_orient_then_validate(self):
-        from bot.cogs.recruitment import SendSelect, TicketButton
+        from bot.cogs.recruitment.tickets import SendSelect, TicketButton
         tid = await self.new_ticket()
         player = self.member(50, [11, 12])
         admin = self.member(1, [20])
@@ -139,7 +139,8 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Kanterbury", player.send.await_args.args[0])
 
     async def test_welcome_button_opens_form_directly(self):
-        from bot.cogs.recruitment import RequestModal, RequestView, WelcomeView, open_form
+        from bot.cogs.recruitment.form import RequestModal
+        from bot.cogs.recruitment.panel import RequestView, WelcomeView, open_form
         from bot.services.collection import GameError
         player = self.member(50, [12])
         server = MagicMock()
@@ -171,7 +172,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
             await open_form(interaction)
 
     def cog_with_posts(self, posts):
-        from bot.cogs.recruitment import Recruitment
+        from bot.cogs.recruitment.cog import Recruitment
         cog = Recruitment(self.bot)
         self.bot.cfg.recruitment.channels["forum"] = 900
         cog.posts, cog.posts_forum = posts, 900
@@ -184,7 +185,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         return server
 
     async def test_panel_and_private_browsing(self):
-        from bot.cogs.recruitment import panel_content, panel_view, show_card
+        from bot.cogs.recruitment.panel import panel_content, panel_view, show_card
         from bot.services.guild_forum import ForumPost, GuildCard
         self.cog_with_posts([ForumPost(1, "Kanterbury", "Guilde chill\nPlaces : 28", ("😌 chill",)),
                              ForumPost(2, "Invaders", "Guilde tryhard", ("🔥 tryhard",))])
@@ -222,7 +223,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([child.custom_id for child in single.children], ["lp:rec:request"])
 
     async def test_places_from_the_forum_in_the_ticket_menu(self):
-        from bot.cogs.recruitment import ticket_view
+        from bot.cogs.recruitment.tickets import ticket_view
         from bot.services.guild_forum import ForumPost
         self.cog_with_posts([ForumPost(1, "Kanterbury", "Places : 28")])
         ticket = await self.db.fetchone("SELECT * FROM recruit_tickets WHERE id = ?", (await self.new_ticket(),))
@@ -231,7 +232,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([o.description for o in options], ["0/28 membres", "0/30 membres"])
 
     def test_form_guild_menu(self):
-        from bot.cogs.recruitment import RequestModal
+        from bot.cogs.recruitment.form import RequestModal
         modal = RequestModal(["Invaders", "Kanterbury"])
         components = modal.to_dict()["components"]
         self.assertEqual(len(components), 5)
@@ -249,7 +250,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((len(no_guild.to_dict()["components"]), no_guild.wanted_guild()), (4, ""))
 
     async def test_read_forum(self):
-        from bot.cogs.recruitment import Recruitment
+        from bot.cogs.recruitment.cog import Recruitment
         cog = Recruitment(self.bot)
         self.bot.cfg.recruitment.channels["forum"] = 900
 
@@ -301,7 +302,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(message.edit.await_args.kwargs["embeds"][1].title, "🏰 Kanterbury")
 
     async def test_refuse_removes_pending(self):
-        from bot.cogs.recruitment import TicketButton
+        from bot.cogs.recruitment.tickets import TicketButton
         tid = await self.new_ticket()
         player = self.member(50, [11, 12])
         server = MagicMock()
@@ -324,7 +325,8 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         return logs
 
     async def test_recruitment_logs(self):
-        from bot.cogs.recruitment import SendSelect, TicketButton, roles_log
+        from bot.cogs.recruitment.common import roles_log
+        from bot.cogs.recruitment.tickets import SendSelect, TicketButton
         logs = self.logs_channel()
         tid = await self.new_ticket()
         player, admin = self.member(50, [11, 12]), self.member(1, [20])
@@ -353,7 +355,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
                          "⚠️ Rôles de <@50> non modifiés (R) : le bot ne peut pas.")
 
     async def test_installer_checks_permissions(self):
-        from bot.cogs.recruitment import Recruitment
+        from bot.cogs.recruitment.cog import Recruitment
         from bot.services.collection import GameError
         cog = Recruitment(self.bot)
         rec = self.bot.cfg.recruitment
@@ -369,7 +371,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
                          "Il manque au bot ces permissions dans <#500> : Envoyer des messages, Intégrer des liens.")
 
     def test_setup_warnings(self):
-        from bot.cogs.recruitment import setup_warnings
+        from bot.cogs.recruitment.cog import setup_warnings
         self.bot.cfg.recruitment.channels["tickets"] = 300
         tickets = MagicMock(spec=self.discord.TextChannel)
         tickets.mention = "<#300>"
@@ -387,6 +389,67 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         ])
         server.me.guild_permissions = SimpleNamespace(manage_roles=False)
         self.assertIn("Gérer les rôles", setup_warnings(self.bot, server)[-1])
+
+
+    async def test_orientation_adds_the_chiefs(self):
+        from bot.cogs.recruitment.tickets import SendSelect
+        tid = await self.new_ticket()
+        player = self.member(50, [11, 12])
+        leader_k, officer_k, leader_i = self.member(2, [21, 100]), self.member(3, [22, 100]), self.member(4, [21, 200])
+        self.roles[100].members = [leader_k, officer_k, self.member(5, [100])]       # 5: a plain member
+        self.roles[200].members = [leader_i]
+        server = self.server()
+        server.get_member.side_effect = lambda uid: {50: player}.get(uid)
+        self.bot.get_user = lambda uid: player if uid == 50 else None
+        interaction = self.interaction(self.member(1, [20]), server)
+        interaction.channel.add_user = AsyncMock()
+        select = SendSelect(tid)
+        select.item._values = ["100"]
+        await select.callback(interaction)
+        self.assertEqual([call.args[0] for call in interaction.channel.add_user.await_args_list], [leader_k, officer_k])
+        note = interaction.followup.send.await_args
+        self.assertIn("👑 Chefs et officiers de **Kanterbury** ajoutés au ticket : <@2> <@3>", note.args[0])
+        self.assertEqual([u.id for u in note.kwargs["allowed_mentions"].users], [2, 3])      # only they are pinged
+
+        # No chief for Invaders' ticket: the staff is told only an admin can validate
+        self.roles[200].members = []
+        self.bot.get_user = lambda uid: player
+        tid2 = await self.new_ticket(51)
+        interaction = self.interaction(self.member(1, [20]), server)
+        select = SendSelect(tid2)
+        select.item._values = ["200"]
+        await select.callback(interaction)
+        self.assertIn("Aucun chef ni officier de **Invaders**", interaction.followup.send.await_args.args[0])
+
+    async def test_waitlist_reminder(self):
+        from bot.cogs.recruitment.tickets import remind_waitlist
+        tid = await self.new_ticket()
+        await self.db.execute("UPDATE recruit_tickets SET status = 'waiting', thread_id = 555, "
+                              "waiting_since = datetime('now', '-8 days') WHERE id = ?", (tid,))
+        thread = MagicMock(spec=self.discord.Thread)
+        thread.id, thread.mention, thread.archived = 555, "<#555>", True
+        thread.send, thread.edit = AsyncMock(), AsyncMock()
+        logs = self.logs_channel()
+        self.bot.get_channel = lambda cid: {555: thread, 800: logs}.get(cid)
+        server = self.server()
+        self.bot.get_guild = lambda gid: server
+        self.bot.guild_id = 1
+
+        self.bot.cfg.recruitment["waitlist_reminder_days"] = 0          # off
+        self.assertEqual(await remind_waitlist(self.bot), 0)
+        self.bot.cfg.recruitment["waitlist_reminder_days"] = 7
+        self.assertEqual(await remind_waitlist(self.bot), 1)
+        thread.edit.assert_awaited_with(archived=False)                 # archived after 7 days: reopened
+        text = thread.send.await_args.args[0]
+        self.assertTrue(text.startswith("⏰ <@50> est en liste d'attente depuis **8 jour(s)**. <@&20>"))
+        self.assertIn("admins relancés", logs.send.await_args.args[0])
+
+        self.assertEqual(await remind_waitlist(self.bot), 0)           # just reminded: not again before 7 days
+        await self.db.execute("UPDATE recruit_tickets SET reminded_at = datetime('now', '-7 days') WHERE id = ?", (tid,))
+        self.assertEqual(await remind_waitlist(self.bot), 1)           # 7 days later: again
+
+        await self.db.execute("UPDATE recruit_tickets SET status = 'oriented', reminded_at = NULL WHERE id = ?", (tid,))
+        self.assertEqual(await remind_waitlist(self.bot), 0)           # no longer waiting
 
 
 if __name__ == "__main__":

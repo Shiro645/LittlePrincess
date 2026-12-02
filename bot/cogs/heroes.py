@@ -84,8 +84,8 @@ class Heroes(commands.Cog):
         items = []
         for row in rows:
             hero = bot.data.hero(row["hero_key"])
-            if element and hero.element != element.value or role and hero.role != role.value:
-                continue
+            if hero is None or element and hero.element != element.value or role and hero.role != role.value:
+                continue                 # hero no longer in the game data, or filtered out
             items.append((row["stars"], row["level"], hero))
         items.sort(key=lambda t: (-t[0], -t[1], t[2].name))
         lines = [ui.hero_line(h, s, lvl) for s, lvl, h in items]
@@ -127,15 +127,17 @@ class Heroes(commands.Cog):
         bot = bot_of(interaction)
         rows = await bot.collection.weapons(interaction.user.id)
         heroes = await bot.collection.heroes(interaction.user.id)
-        holders = {r["weapon_key"]: bot.data.hero(r["hero_key"]).name for r in heroes if r["weapon_key"]}
-        items = sorted(rows, key=lambda r: (-r["stars"], -r["level"], r["weapon_key"]))
+        holders = {r["weapon_key"]: bot.data.hero(r["hero_key"]) for r in heroes if r["weapon_key"]}
         lines = []
-        for r in items:
+        for r in sorted(rows, key=lambda r: (-r["stars"], -r["level"], r["weapon_key"])):
             weapon = bot.data.weapon(r["weapon_key"])
-            holder = f" — équipée par {holders[weapon.key]}" if weapon.key in holders else ""
-            lines.append(ui.weapon_line(bot.cfg, weapon, r["stars"], r["level"]) + holder)
-        pages = [ui.embed(bot.cfg, f"🗡️ Tes armes ({len(items)})", "\n".join(lines[i:i + 20]) or "Aucune arme.")
-                 for i in range(0, max(1, len(lines)), 20)]
+            if weapon is None:
+                continue                 # no longer in the game data
+            holder = holders.get(weapon.key)
+            lines.append(ui.weapon_line(bot.cfg, weapon, r["stars"], r["level"])
+                         + (f" — équipée par {holder.name}" if holder else ""))
+        pages = [ui.embed(bot.cfg, f"🗡️ Tes armes ({len(lines)})", chunk or "Aucune arme.")
+                 for chunk in ui.paginate(lines, 20)]
         await send_pages(interaction, pages, ephemeral=True)
 
     @arme.command(name="info", description="Fiche d'une arme possédée")

@@ -369,13 +369,16 @@ def validate(cfg: dict) -> list[str]:
     guild_id = cfg.get("guild_id", 0)
     check(isinstance(guild_id, int) and not isinstance(guild_id, bool) and guild_id >= 0,
           "`guild_id` doit être l'ID du serveur Discord (nombre)")
-    for path in ("channels.announcements", "channels.admin", "channels.logs", "channels.level_up", "channels.achievements",
-                 "channels.boss", "channels.wordle", "roles.boss_ping"):
-        value = get(path, 0)
-        check(isinstance(value, int) and not isinstance(value, bool) and value >= 0, f"`{path}` doit être un ID (nombre)")
-    for path in ("channels.allowed", "channels.xp_excluded", "roles.staff"):
-        value = get(path, [])
-        check(isinstance(value, list) and all(isinstance(v, int) for v in value), f"`{path}` doit être une liste d'IDs")
+    from .config_fields import FIELDS      # late import: config_fields imports this module
+    for field in FIELDS:                   # every channel / role setting of the /config catalog
+        if field.kind in ("channel", "role"):
+            value = get(field.key, 0)
+            check(isinstance(value, int) and not isinstance(value, bool) and value >= 0,
+                  f"`{field.key}` doit être un ID (nombre)")
+        elif field.kind in ("channels", "roles"):
+            value = get(field.key, [])
+            check(isinstance(value, list) and all(isinstance(v, int) and not isinstance(v, bool) for v in value),
+                  f"`{field.key}` doit être une liste d'IDs")
 
     for path in ("gacha.hero_rates", "gacha.weapon_rates"):
         rates = get(path, {})
@@ -460,6 +463,7 @@ def validate(cfg: dict) -> list[str]:
                 and isinstance(mission.get("target"), (int, float))
             check(ok, f"`{pool}.{i}` : id, type, name et target obligatoires")
 
+    number("recruitment.waitlist_reminder_days", 0, 90)
     guilds = get("recruitment.guilds", []) or []
     check(isinstance(guilds, list), "`recruitment.guilds` doit être une liste")
     for i, g in enumerate(guilds if isinstance(guilds, list) else []):

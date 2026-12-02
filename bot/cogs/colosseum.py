@@ -18,21 +18,19 @@ from ..services.players import credit_sync, debit_sync, ensure_sync
 from ..ui import format as ui
 from ..ui.battle import LogView, fighter_line
 from ..ui.format import num
+from ..ui.views import BaseView
 from ._common import bot_of
 
 
-class DuelView(discord.ui.View):
+class DuelView(BaseView):
+    not_yours = "Ce défi ne t'est pas destiné."
+
     def __init__(self, cog: "Colosseum", challenger: discord.Member, opponent: discord.Member, bet: int):
         super().__init__(timeout=float(cog.bot.cfg.colosseum.accept_timeout))
         self.cog, self.challenger, self.opponent, self.bet = cog, challenger, opponent, bet
+        self.owners = (opponent.id, challenger.id)
         self.message: Optional[discord.Message] = None
         self.done = False
-
-    async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id in (self.opponent.id, self.challenger.id):
-            return True
-        await interaction.response.send_message("Ce défi ne t'est pas destiné.", ephemeral=True)
-        return False
 
     def _finish(self) -> None:
         self.done = True
@@ -198,12 +196,14 @@ class Colosseum(commands.Cog):
         bot = bot_of(interaction)
         target = membre or interaction.user
         row = await bot.db.fetchone(
-            "SELECT COUNT(*) AS total, SUM(winner = :u) AS wins, "
+            "SELECT COUNT(*) AS total, SUM(winner = :u) AS wins, SUM(winner IS NOT NULL AND winner != :u) AS losses, "
             "SUM(CASE WHEN winner = :u THEN bet WHEN winner IS NOT NULL THEN -bet ELSE 0 END) AS net "
             "FROM duels WHERE challenger = :u OR opponent = :u", {"u": target.id})
-        total, wins, net = row["total"] or 0, row["wins"] or 0, row["net"] or 0
+        total, wins, losses, net = (row["total"] or 0, row["wins"] or 0, row["losses"] or 0, row["net"] or 0)
+        draws = total - wins - losses
         e = ui.embed(bot.cfg, f"⚔️ Colisée — {target.display_name}",
-                     f"Duels : **{total}** · Victoires : **{wins}** · Défaites : **{total - wins}**\n"
+                     f"Duels : **{total}** · Victoires : **{wins}** · Défaites : **{losses}**"
+                     + (f" · Égalités : **{draws}**" if draws else "") + "\n"
                      f"Bilan des mises : 💎 {'+' if net >= 0 else ''}{num(net)}")
         await interaction.response.send_message(embed=e)
 

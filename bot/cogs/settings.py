@@ -8,7 +8,6 @@ uploaded file; the panel's home screen can export it.
 from __future__ import annotations
 
 import json
-import logging
 
 import discord
 from discord import app_commands
@@ -17,8 +16,6 @@ from discord.ext import commands
 from ..config import ConfigError, deep_merge, load_defaults
 from ..ui.config_panel import ConfigEditor, open_panel
 from ._common import staff_only
-
-log = logging.getLogger(__name__)
 
 
 class Settings(commands.Cog):

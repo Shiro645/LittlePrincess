@@ -373,9 +373,14 @@ FIELDS: list[Field] = [
     _f("recruitment.roles.admins", "recruitment", "Admins du recrutement", "roles",
        "Mentionnés dans chaque ticket ; peuvent orienter, mettre en liste d'attente, refuser et valider.", min=None),
     _f("recruitment.roles.leaders", "recruitment", "Rôles de chef de guilde", "roles",
-       "Un chef peut valider les joueurs envoyés dans SA guilde (il doit avoir le rôle de la guilde).", min=None),
+       "Un chef est ajouté au ticket quand le joueur est orienté vers SA guilde (il doit avoir le rôle de la "
+       "guilde) et peut alors le valider.", min=None),
     _f("recruitment.roles.officers", "recruitment", "Rôles d'officier", "roles",
-       "Comme les chefs : valident les joueurs envoyés dans leur guilde.", min=None),
+       "Comme les chefs : ajoutés au ticket quand le joueur est orienté vers leur guilde, ils peuvent le valider.",
+       min=None),
+    _f("recruitment.waitlist_reminder_days", "recruitment", "Relance de la liste d'attente (jours)",
+       help="Tous les X jours, le bot rappelle aux admins, dans le ticket, qu'un joueur attend toujours. 0 = jamais.",
+       max=90),
 
     _f("recruitment.messages.request_panel", "recruitment_messages", "Texte du message de demande", "longtext",
        "Affiché au-dessus du bouton « Demander à rejoindre ».", min=None),

@@ -107,6 +107,11 @@ def num(n: int) -> str:
     return fmt_num(n)
 
 
+def rank(index: int) -> str:
+    """Leaderboard position: 🥇 🥈 🥉, then `4.`, `5.`…"""
+    return ("🥇", "🥈", "🥉")[index] if index < 3 else f"`{index + 1}.`"
+
+
 def paginate(lines: list[str], per_page: int = 15, limit: int = 3900) -> list[str]:
     """Pages of at most `per_page` lines and `limit` characters (custom emojis make lines long)."""
     pages: list[str] = []
