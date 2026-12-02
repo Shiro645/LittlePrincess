@@ -77,7 +77,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(can_manage(self.bot, self.member(5, [], admin=True)))
 
     async def new_ticket(self, user_id=50):
-        answers = {"ign": "Shiro", "level": "80", "power": "450k", "availability": "le soir", "wanted": "Kanterbury"}
+        answers = {"ign": "Shiro", "level": "80", "raid": "120 M", "style": "Chill", "wanted": "Kanterbury"}
         return await self.db.insert("INSERT INTO recruit_tickets (user_id, answers) VALUES (?, ?)",
                                     (user_id, json.dumps(answers)))
 
@@ -89,6 +89,16 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         e = ticket_embed(self.bot, ticket, player).to_dict()
         self.assertIn("Shiro", e["title"])
         self.assertIn("<@&12>", " ".join(f["value"] for f in e["fields"]))      # role tags shown
+        answers = {f["name"]: f["value"] for f in e["fields"]}
+        self.assertEqual([answers[k] for k in ("Niveau de gardien", "Dégâts RAID (~ par attaque)", "Style de guilde")],
+                         ["80", "120 M", "Chill"])
+        self.assertNotIn("Puissance", answers)
+        # A ticket sent before the new form keeps its old answers
+        old = dict(ticket)
+        old["answers"] = json.dumps({"ign": "Vieux", "level": "70", "power": "450k", "availability": "le soir"})
+        names = [f["name"] for f in ticket_embed(self.bot, old, None).to_dict()["fields"]]
+        self.assertIn("Puissance", names)
+        self.assertIn("Disponibilités", names)
         view = ticket_view(self.bot, ticket, None)
         ids = [item.item.custom_id for item in view.children]
         self.assertEqual(ids, [f"lp:rec:send:{tid}", f"lp:rec:wait:{tid}", f"lp:rec:refuse:{tid}", f"lp:rec:accept:{tid}"])
@@ -140,7 +150,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({r.id for r in player.roles}, {13, 100})
         self.assertEqual((await self.db.fetchone("SELECT status FROM recruit_tickets WHERE id = ?", (tid,)))["status"],
                          "accepted")
-        ok.channel.edit.assert_awaited_with(archived=True, locked=True)
+        ok.channel.edit.assert_awaited_with(archived=True, locked=True, reason="Ticket traité")
         self.assertIn("Kanterbury", player.send.await_args.args[0])
 
     async def test_welcome_button_opens_form_directly(self):
@@ -192,7 +202,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
     async def test_panel_and_private_browsing(self):
         from bot.cogs.recruitment.panel import panel_content, panel_view, show_card
         from bot.services.guild_forum import ForumPost, GuildCard
-        self.cog_with_posts([ForumPost(1, "Kanterbury", "Guilde chill\nPlaces : 28", ("😌 chill",)),
+        self.cog_with_posts([ForumPost(1, "Kanterbury", "Guilde chill", ("😌 chill",)),
                              ForumPost(2, "Invaders", "Guilde tryhard", ("🔥 tryhard",))])
         server = self.server()
 
@@ -211,9 +221,9 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         kwargs = public.response.send_message.await_args.kwargs
         self.assertTrue(kwargs["ephemeral"])
         self.assertEqual(kwargs["embed"].title, "🏰 Kanterbury")
-        self.assertEqual(kwargs["embed"].description, "Guilde chill\nPlaces : 28")
+        self.assertEqual(kwargs["embed"].description, "Guilde chill")
         fields = {f.name: f.value for f in kwargs["embed"].fields}
-        self.assertEqual((fields["Style"], fields["Places"]), ("😌 chill", "0/28 membres"))
+        self.assertEqual((fields["Style"], fields["Places"]), ("😌 chill", "0/30 membres"))
         public.response.edit_message.assert_not_awaited()
 
         # ">" on the private copy: it moves in place, and wraps around
@@ -227,21 +237,27 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         single = panel_view([GuildCard("Kanterbury", 100, 30)], 0)
         self.assertEqual([child.custom_id for child in single.children], ["lp:rec:request"])
 
-    async def test_places_from_the_forum_in_the_ticket_menu(self):
+    async def test_places_in_the_ticket_menu(self):
         from bot.cogs.recruitment.tickets import ticket_view
         from bot.services.guild_forum import ForumPost
         self.cog_with_posts([ForumPost(1, "Kanterbury", "Places : 28"), ForumPost(2, "Invaders")])
         ticket = await self.db.fetchone("SELECT * FROM recruit_tickets WHERE id = ?", (await self.new_ticket(),))
         options = ticket_view(self.bot, ticket, self.server()).children[0].item.options
-        # Kanterbury: 28 places in its post; Invaders: no number, 30
+        # Every guild has 30 places, whatever the post says
         self.assertEqual([(o.label, o.description) for o in options],
-                         [("Envoyer vers : Invaders", "0/30 membres"), ("Envoyer vers : Kanterbury", "0/28 membres")])
+                         [("Envoyer vers : Invaders", "0/30 membres"), ("Envoyer vers : Kanterbury", "0/30 membres")])
 
     def test_form_guild_menu(self):
         from bot.cogs.recruitment.form import RequestModal
         modal = RequestModal(["Invaders", "Kanterbury"])
         components = modal.to_dict()["components"]
         self.assertEqual(len(components), 5)
+        labels = [c["components"][0]["label"] for c in components[:3]]
+        self.assertEqual(labels, ["Pseudo en jeu", "Niveau de gardien", "Dégâts RAID (~ par attaque)"])
+        style = components[3]
+        self.assertEqual((style["type"], style["label"]), (18, "Style de guilde"))
+        self.assertEqual([o["label"] for o in style["component"]["options"]], ["Tryhard", "Académique", "Chill"])
+        self.assertTrue(style["component"]["required"])
         menu = components[4]
         self.assertEqual((menu["type"], menu["label"]), (18, "Guilde souhaitée"))
         self.assertEqual([o["label"] for o in menu["component"]["options"]],
@@ -308,7 +324,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         server.get_member.side_effect = lambda uid: author if uid == 7 else None
         server.fetch_member = AsyncMock(side_effect=self.discord.NotFound(MagicMock(status=404, reason="x"), "Unknown"))
 
-        posts = [(1, "Kanterbury", "Guilde chill\nPlaces : 28", [("chill", "😌")], 7),
+        posts = [(1, "Kanterbury", "Guilde chill\nPlaces : 28", [("chill", "😌")], 7),     # places not read
                  (3, "Règles du forum", "À lire", [], 7, True),
                  (5, "kanterbury", "copie", [], 7),
                  (6, "Staff", "", [], 0),
@@ -321,7 +337,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         # Kanterbury: role created and given to the author; Invaders: role of the same name; Les Anciens: role of
         # the former /config list; Staff: an admin role is never used; the pinned post and the duplicate are skipped
         self.assertEqual([(c.name, c.role, c.capacity, c.tags) for c in self.cog.guilds],
-                         [("Invaders", 200, 30, ("tryhard",)), ("Kanterbury", 300, 28, ("😌 chill",)),
+                         [("Invaders", 200, 30, ("tryhard",)), ("Kanterbury", 300, 30, ("😌 chill",)),
                           ("Les Anciens", 400, 30, ())])
         server.create_role.assert_awaited_once()
         self.assertEqual(server.create_role.await_args.kwargs["name"], "Kanterbury")
@@ -360,8 +376,11 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         forum.archived_threads = self.forum([]).archived_threads
         await self.cog.sync()
         self.assertNotIn("Invaders", [c.name for c in self.cog.guilds])
-        self.assertIn("🗑️ Le post de la guilde **Invaders** n'existe plus : elle n'est plus proposée. Son rôle <@&200> "
-                      "est gardé.", [call.args[0] for call in logs.send.await_args_list])
+        notice = logs.send.await_args_list[-1]
+        self.assertEqual(notice.args[0], "🗑️ Le post de la guilde **Invaders** n'existe plus : elle n'est plus "
+                                         "proposée. Son rôle <@&200> est gardé : le bouton ci-dessous le supprime.")
+        button = notice.kwargs["view"].children[0]
+        self.assertEqual((button.item.custom_id, button.item.label), ("lp:rec:purge:200:0", "Supprimer le rôle"))
         invaders.delete.assert_not_called()
 
     async def test_guild_channels(self):
@@ -381,7 +400,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
 
         channels = {}
         category = MagicMock(spec=self.discord.CategoryChannel)
-        category.text_channels = [text_channel(610, "invaders")]           # already there: reused
+        category.text_channels = [text_channel(610, "Invaders")]           # already there: reused, in lowercase
         channels[950] = category
         server = self.forum_server = MagicMock()
         server.get_role.side_effect = lambda rid: self.roles.get(rid)
@@ -396,7 +415,8 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         # Kanterbury: a private channel is created in the category
         server.create_text_channel.assert_awaited_once()
         call = server.create_text_channel.await_args
-        self.assertEqual((call.args[0], call.kwargs["category"]), ("Kanterbury", category))
+        self.assertEqual((call.args[0], call.kwargs["category"]), ("kanterbury", category))     # lowercase
+        self.assertEqual(channels[610].edit.await_args.kwargs["name"], "invaders")
         rights = call.kwargs["overwrites"]
         self.assertFalse(rights[everyone].view_channel)                            # hidden from the server
         self.assertTrue(rights[kanterbury].view_channel and rights[kanterbury].send_messages)     # the guild
@@ -416,7 +436,15 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         forum.threads[0].name = "Kanterbury II"
         await self.cog.sync()
         channels[600].edit.assert_awaited_once()
-        self.assertEqual(channels[600].edit.await_args.kwargs["name"], "Kanterbury II")
+        self.assertEqual(channels[600].edit.await_args.kwargs["name"], "kanterbury-ii")
+
+        # A name chosen by hand is kept (until the post is renamed); a bot name in capitals goes lowercase
+        channels[600].name, channels[610].name = "🏰-kanterbury", "INVADERS"
+        channels[600].edit.reset_mock()
+        channels[610].edit.reset_mock()
+        await self.cog.sync()
+        channels[600].edit.assert_not_awaited()
+        self.assertEqual(channels[610].edit.await_args.kwargs["name"], "invaders")
         self.assertEqual(server.create_text_channel.await_count, 1)
 
         # Changing /config (e.g. choosing the category) syncs again
@@ -424,6 +452,71 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         self.cog.schedule_refresh = lambda delay=3.0: calls.append(delay)
         await self.cog.on_config_changed()
         self.assertEqual(len(calls), 1)
+
+    async def test_delete_role_and_channel_of_a_deleted_post(self):
+        from bot.cogs.recruitment.purge import ConfirmPurge, PurgeButton
+        logs = self.logs_channel()
+        role = self.forum_role(300, "Kanterbury")
+        role.members = [self.member(60, [])]
+        role.delete = AsyncMock()
+        channel = MagicMock(spec=self.discord.TextChannel)
+        channel.id, channel.name = 600, "kanterbury"
+        channel.delete = AsyncMock()
+        server = self.server()
+        server.get_channel.side_effect = lambda cid: channel if cid == 600 else None
+        notice = MagicMock()
+        notice.content = "🗑️ Le post de la guilde **Kanterbury** n'existe plus…"
+        notice.edit = AsyncMock()
+
+        # A player cannot use it
+        player = self.interaction(self.member(50, []), server)
+        player.message = notice
+        await PurgeButton(300, 600).callback(player)
+        self.assertIn("staff", player.response.send_message.await_args.args[0])
+
+        # The staff is asked to confirm
+        admin = self.interaction(self.member(1, [20]), server)
+        admin.message = notice
+        await PurgeButton(300, 600).callback(admin)
+        ask = admin.response.send_message.await_args
+        self.assertIn("le rôle **Kanterbury** et le salon **#kanterbury**", ask.args[0])
+        self.assertIn("1 membre", ask.args[0])
+        view = ask.kwargs["view"]
+        self.assertIsInstance(view, ConfirmPurge)
+        role.delete.assert_not_awaited()
+
+        # Confirmed: both deleted, the notice loses its button, the logs say who did it
+        confirm = self.interaction(self.member(1, [20]), server)
+        await view.confirm.callback(confirm)
+        channel.delete.assert_awaited_once()
+        role.delete.assert_awaited_once()
+        self.assertIn("✅ Supprimé", confirm.response.edit_message.await_args.kwargs["content"])
+        self.assertIsNone(notice.edit.await_args.kwargs["view"])
+        self.assertIn("Supprimé par <@1>", notice.edit.await_args.kwargs["content"])
+        self.assertIn("<@1> a supprimé le salon **#kanterbury** et le rôle **Kanterbury**", logs.send.await_args.args[0])
+
+        # A role that belongs to a guild again (new post of the same name) is never deleted
+        await self.db.execute("INSERT INTO guild_posts (post_id, role_id, name) VALUES (9, 300, 'Kanterbury')")
+        role.delete.reset_mock()
+        again = self.interaction(self.member(1, [20]), server)
+        again.message = notice
+        await PurgeButton(300, 600).callback(again)
+        self.assertIn("sert de nouveau à la guilde **Kanterbury**", again.response.send_message.await_args.args[0])
+        role.delete.assert_not_awaited()
+
+    async def test_ticket_closed_without_manage_threads(self):
+        from bot.cogs.recruitment.common import close_thread
+        thread = MagicMock(spec=self.discord.Thread)
+        thread.mention, thread.parent = "<#70>", SimpleNamespace(name="tickets")
+        forbidden = self.discord.Forbidden(MagicMock(status=403, reason="Forbidden"),
+                                           {"code": 50013, "message": "Missing Permissions"})
+        thread.edit = AsyncMock(side_effect=[forbidden, None])
+        with self.assertLogs("bot.cogs.recruitment.common", "WARNING") as logged:
+            await close_thread(thread)
+        self.assertEqual([c.kwargs for c in thread.edit.await_args_list],
+                         [{"archived": True, "locked": True, "reason": "Ticket traité"},
+                          {"archived": True, "reason": "Ticket traité"}])           # archived anyway
+        self.assertIn("Gérer les fils", logged.output[0])
 
     async def test_new_post_updates_the_panel(self):
         logs = self.logs_channel()
@@ -693,7 +786,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         ticket = await self.db.fetchone("SELECT * FROM recruit_tickets WHERE id = ?", (tid,))
         self.assertEqual(ticket["status"], "accepted")
         self.assertIn("**Invaders**", self.player.send.await_args.args[0])
-        done.channel.edit.assert_awaited_with(archived=True, locked=True)
+        done.channel.edit.assert_awaited_with(archived=True, locked=True, reason="Ticket traité")
 
     async def test_transfer_admin_alone_and_refusal(self):
         from bot.cogs.recruitment.transfer import TransferButton

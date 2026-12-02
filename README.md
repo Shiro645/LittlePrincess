@@ -164,7 +164,7 @@ automatically; an old `config.yaml` (v1.0.0) is converted once.
 The settings catalog (French labels, explanations, kinds and limits) is `bot/config_fields.py`; a test checks that
 every value of `config.json` has a field or is hidden on purpose.
 
-**Logs channel** (`/config` → Salons → « Salon logs », `channels.logs`): the bot posts there every error with its
+**Logs channel** (`/config` → Salons → « Logs », `channels.logs`): the bot posts there every error with its
 cause in French and the end of the traceback, its own warnings, the roles it gives or removes, recruitment requests
 and decisions, `/config` changes and staff commands (mentions are shown without pinging anyone). Without it, all of
 this goes to the staff channel (`channels.admin`). The console keeps everything. When a command fails, a staff
@@ -225,19 +225,21 @@ Slash commands are in French (they are what players type).
 
 ## Alliance recruitment
 
-1. `/config` → 🏰 **Alliance**: pick the channels (requests, tickets, guild forum, guild category) and the roles
+1. `/config` → 🏰 **Alliance**: pick the channels (« Demandes », tickets, « Guildes » forum, guild category) and the roles
    (Pending, Recruit, Member, recruitment admins, guild leaders and officers).
 2. **Guild forum = the list of guilds**: one post per guild. The post title is the exact in-game guild name, the
-   post text its presentation, the post tags its style (tryhard, académique, chill…), and `Places : 30` or
-   `30 places` in the text its number of places (30 otherwise). For each new post the bot takes the role of the same
+   post text its presentation, the post tags its style (tryhard, académique, chill…). Every guild has 30 places.
+   For each new post the bot takes the role of the same
    name if there is one (or the role of a guild of the former `/config` list), else **creates the role**, and gives
    it to the **author of the post**. Renaming the post renames the role. Deleting the post removes the guild from
-   the panel but keeps the role. Pinned posts (forum rules…) are not guilds; with two posts of the same title, the
+   the panel but keeps the role and the channel; the notice in the logs channel has a button to delete both (staff
+   and recruitment admins, after a confirmation). Pinned posts (forum rules…) are not guilds; with two posts of the same title, the
    oldest counts. A role with moderation permissions is never used. Only the staff and the guild leaders should be
    allowed to create posts in this forum. Needs **Manage Roles** and, for the post texts, **Message Content
    Intent** (step 1.3). Every change is noted in the logs channel.
    **Guild channels**: with a « Catégorie des salons de guilde » set, each guild also gets a text channel there —
-   the channel of the same name if it exists (its permissions are left as they are), else a new private one: hidden
+   the channel of the same name (in lowercase, e.g. `les-invaders`) if it exists (its permissions are left as they
+   are), else a new private one: hidden
    from the server, open to the guild role, the recruitment admins and the staff roles; leaders and officers can
    manage (and pin) its messages, but only see the channel of their own guild. The channel follows the post's
    renames and is kept when the post is deleted; a channel deleted by hand is created again. Needs **Manage
@@ -249,8 +251,8 @@ Slash commands are in French (they are what players type).
    roles above the bot's role). Then the panel is redrawn by itself a few seconds after a post is created, edited,
    retagged or deleted.
    **<** / **>** open a copy only the player sees, so players browse without changing the panel for others.
-4. A player clicks **Demander à rejoindre** and fills the form (in-game name, level, power, availability,
-   wanted guild picked in a menu, or « Aucune préférence »). Sending it gives *Pending*. The bot does not give *Recruit*: give it on arrival (Discord
+4. A player clicks **Demander à rejoindre** and fills the form (in-game name, guardian level, raid damage per
+   attack, guild style — tryhard, académique or chill — and wanted guild picked in a menu, or « Aucune préférence »). Sending it gives *Pending*. The bot does not give *Recruit*: give it on arrival (Discord
    onboarding, another bot) if you use it; the bot removes it at validation.
 5. A private thread opens in the tickets channel with the player's card and roles, mentioning the admins:
    - **Envoyer vers : [guilde]** — DM with the exact guild name (the menu shows members / places per guild). The
@@ -260,7 +262,8 @@ Slash commands are in French (they are what players type).
      d'attente », 7 by default, 0 = never), the bot reminds the admins in the ticket that the player is still waiting;
    - **Refuser** — DM, *Pending* removed, ticket closed;
    - **Valider** (admins, or a leader/officer who has that guild's role) — *Pending* and *Recruit* removed,
-     *Member* + guild role given, welcome DM, ticket closed.
+     *Member* + guild role given, welcome DM, ticket closed (archived and locked; without **Manage Threads** in the
+     tickets channel the bot can only archive it, and a warning goes to the logs channel).
 6. **Transfers**: a member who already has a guild role clicks the same **Demander à rejoindre** button and gets
    a transfer form (target guild + reason). It opens a private ticket with the recruitment admins and the leaders
    and officers of both guilds (pinged). **Accord départ** (a leader/officer of the guild left) and **Accord
@@ -293,7 +296,7 @@ NAS backup task). `config/` holds the configuration.
 
 | Problem | Fix |
 |---|---|
-| « 💥 Une erreur inattendue est survenue » | Pick a « Salon logs » in `/config` → Salons: the error and its cause are posted there. The console has it too. |
+| « 💥 Une erreur inattendue est survenue » | Pick the « Logs » channel in `/config` → Salons: the error and its cause are posted there. The console has it too. |
 | `PrivilegedIntentsRequired` in the logs | Enable **Server Members Intent** and click **Save Changes** (step 1.3). |
 | "restarting without Message Content Intent" in the logs | Enable **Message Content Intent** (step 1.3) and restart the bot, so it can read the guild forum posts. |
 | `invalid literal for int()` | `GUILD_ID` was not replaced with the server ID. |

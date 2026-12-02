@@ -1,6 +1,6 @@
 """Logs channel: errors and what the bot does, posted on Discord.
 
-Everything still goes to the console. On Discord, the logs channel (/config → Salons → « Salon logs ») gets:
+Everything still goes to the console. On Discord, the logs channel (/config → Salons → « Logs ») gets:
 - every error, and the warnings of the bot itself, with their cause in French (sent by JournalHandler);
 - the actions: roles given or removed, recruitment tickets, /config changes, staff commands (bot.log_event).
 Without a logs channel, the staff channel (« Alertes du staff ») is used.

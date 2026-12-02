@@ -166,13 +166,33 @@ def migrate_yaml(user_path: Path, defaults: dict) -> bool:
     return True
 
 
+# Default texts rewritten since: a user value still equal to an old default takes the new default
+OLD_DEFAULTS = {
+    ("recruitment", "messages", "request_panel"): (
+        "Remplis ta demande avec le bouton ci-dessous : pseudo en jeu, niveau, puissance, disponibilités et guilde "
+        "souhaitée. Un admin l'étudiera et te répondra en MP.",
+    ),
+}
+
+
+def refresh_old_defaults(user: dict, defaults: dict) -> dict:
+    for path, olds in OLD_DEFAULTS.items():
+        node, new = user, defaults
+        for key in path[:-1]:
+            node = node.get(key) if isinstance(node, dict) else None
+            new = new.get(key, {})
+        if isinstance(node, dict) and node.get(path[-1]) in olds and path[-1] in new:
+            node[path[-1]] = new[path[-1]]
+    return user
+
+
 def load_config(default_path: Path = DEFAULT_CONFIG, user_path: Path = USER_CONFIG) -> Section:
     """Load the config. Create the user file (a full copy of the defaults) if it does not exist."""
     defaults = read_json(default_path)
     if default_path != user_path and not user_path.exists():
         if not migrate_yaml(user_path, defaults):
             write_json(user_path, defaults)
-    return _wrap(deep_merge(defaults, read_json(user_path)))
+    return _wrap(deep_merge(defaults, refresh_old_defaults(read_json(user_path), defaults)))
 
 
 def int_keys(mapping: dict) -> dict:

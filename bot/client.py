@@ -248,9 +248,12 @@ class LittlePrincess(commands.Bot):
         """The logs channel, else the staff channel."""
         return self.channel("logs") or self.channel("admin")
 
-    async def log_event(self, content: Optional[str] = None, *, embed: Optional[discord.Embed] = None) -> None:
+    async def log_event(self, content: Optional[str] = None, *, embed: Optional[discord.Embed] = None,
+                        view: Optional[discord.ui.View] = None) -> Optional[discord.Message]:
         """Note an action in the logs channel (mentions are shown but nobody is pinged)."""
-        await self.safe_send(self.log_channel(), content, embed=embed, allowed_mentions=discord.AllowedMentions.none())
+        extra = {"view": view} if view is not None else {}
+        return await self.safe_send(self.log_channel(), content, embed=embed,
+                                    allowed_mentions=discord.AllowedMentions.none(), **extra)
 
     async def report_unexpected(self, interaction: discord.Interaction, error: BaseException) -> None:
         """Log an unexpected error (console + logs channel) and tell the user; the staff sees the cause."""
@@ -259,7 +262,7 @@ class LittlePrincess(commands.Bot):
         if is_staff(self.cfg, interaction.user):
             text = f"💥 Erreur inattendue : {describe_error(error)}."
             text += (f"\nDétail dans {logs.mention}." if logs else
-                     "\nDétail dans la console du bot. Choisis un « Salon logs » dans `/config` → Salons pour le voir "
+                     "\nDétail dans la console du bot. Choisis le salon « Logs » dans `/config` → Salons pour le voir "
                      "sur Discord.")
         else:
             text = "💥 Une erreur inattendue est survenue. " + ("Le staff a été prévenu." if logs else "Préviens le staff.")

@@ -186,7 +186,7 @@ CREATE TABLE IF NOT EXISTS guild_posts (
     post_id  INTEGER PRIMARY KEY,                -- forum post of the guild
     role_id  INTEGER NOT NULL,                   -- Discord role of the guild (created or found by the bot)
     name     TEXT NOT NULL,                      -- guild name (post title) at the last sync
-    capacity INTEGER NOT NULL DEFAULT 30,        -- places at the last sync
+    capacity INTEGER NOT NULL DEFAULT 30,        -- unused since v1.12.0 (every guild has 30 places)
     channel_id INTEGER                           -- text channel of the guild (created or found by the bot)
 );
 

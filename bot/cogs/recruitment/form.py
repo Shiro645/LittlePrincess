@@ -17,18 +17,22 @@ log = logging.getLogger(__name__)
 
 
 NO_PREFERENCE = ("__none__", "Aucune préférence")
+STYLES = (("Tryhard", "🔥"), ("Académique", "📚"), ("Chill", "😌"))
 
 
 class RequestModal(BaseModal, title="Demande pour rejoindre une guilde"):
     def __init__(self, guild_names: list[str]):
         super().__init__(timeout=900)
         self.ign = discord.ui.TextInput(label="Pseudo en jeu", max_length=32)
-        self.level = discord.ui.TextInput(label="Niveau du compte", max_length=10, placeholder="Ex. 78")
-        self.power = discord.ui.TextInput(label="Puissance", max_length=20, placeholder="Ex. 420 000")
-        self.availability = discord.ui.TextInput(label="Disponibilités", style=discord.TextStyle.paragraph,
-                                                 max_length=300, placeholder="Ex. tous les soirs après 20 h")
-        for item in (self.ign, self.level, self.power, self.availability):
+        self.level = discord.ui.TextInput(label="Niveau de gardien", max_length=10, placeholder="Ex. 78")
+        self.raid = discord.ui.TextInput(label="Dégâts RAID (~ par attaque)", max_length=20, placeholder="Ex. 120 M")
+        for item in (self.ign, self.level, self.raid):
             self.add_item(item)
+        self.style = discord.ui.Select(placeholder="Tryhard, académique ou chill…", min_values=1, max_values=1,
+                                       required=True,
+                                       options=[discord.SelectOption(label=name, value=name, emoji=emoji)
+                                                for name, emoji in STYLES])
+        self.add_item(discord.ui.Label(text="Style de guilde", component=self.style))
         self.wanted: Optional[discord.ui.Select] = None
         if guild_names:
             options = [discord.SelectOption(label=NO_PREFERENCE[1], value=NO_PREFERENCE[0], emoji="🤷")]
@@ -56,8 +60,8 @@ class RequestModal(BaseModal, title="Demande pour rejoindre une guilde"):
         if not isinstance(channel, discord.TextChannel):
             await interaction.followup.send("❌ Le salon des tickets n'est pas configuré.", ephemeral=True)
             return
-        answers = {"ign": self.ign.value.strip(), "level": self.level.value.strip(), "power": self.power.value.strip(),
-                   "availability": self.availability.value.strip(), "wanted": self.wanted_guild()}
+        answers = {"ign": self.ign.value.strip(), "level": self.level.value.strip(), "raid": self.raid.value.strip(),
+                   "style": self.style.values[0] if self.style.values else "", "wanted": self.wanted_guild()}
         if isinstance(member, discord.Member):
             await change_roles(bot, member, [role_of(server, cfg.roles.pending)], [], "Recrutement : demande envoyée")
         ticket_id = await bot.db.insert("INSERT INTO recruit_tickets (user_id, answers) VALUES (?, ?)",
