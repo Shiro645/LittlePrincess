@@ -11,7 +11,7 @@ from ...services.guild_forum import GuildCard
 from ...ui import format as ui
 from ...ui.views import BaseView, show_error
 from .._common import bot_of
-from .common import guild_scan, open_ticket, rcfg, role_of
+from .common import alliance_guilds, open_ticket, rcfg, role_of
 from .form import RequestModal
 
 
@@ -24,10 +24,9 @@ POSITION_ID = "lp:rec:pos"
 PANEL_KEY = "recruit_panel"        # meta: "channel_id:message_id" of the public panel
 
 
-
 def card_embed(bot, card: GuildCard, index: int, total: int, server: Optional[discord.Guild]) -> discord.Embed:
     """A guild presentation: post title, post body, post tags and places."""
-    e = ui.embed(bot.cfg, f"🏰 {card.title or card.name}"[:256], card.description[:4096])
+    e = ui.embed(bot.cfg, f"🏰 {card.name}"[:256], card.description[:4096])
     if card.tags:
         e.add_field(name="Style", value=" · ".join(card.tags)[:1024])
     role = role_of(server, card.role) if server else None
@@ -35,7 +34,6 @@ def card_embed(bot, card: GuildCard, index: int, total: int, server: Optional[di
     if total > 1:
         e.set_footer(text=f"Guilde {index + 1}/{total}")
     return e
-
 
 
 def panel_view(cards: list[GuildCard], index: int, timeout: Optional[float] = None) -> discord.ui.View:
@@ -50,21 +48,19 @@ def panel_view(cards: list[GuildCard], index: int, timeout: Optional[float] = No
     return view
 
 
-
 def panel_content(bot, server: Optional[discord.Guild]) -> dict:
     """The public panel: the request text, then the first guild."""
-    cards = guild_scan(bot).cards
+    cards = alliance_guilds(bot)
     embeds = [ui.embed(bot.cfg, "📝 Demande pour rejoindre une guilde", rcfg(bot).messages.request_panel)]
     if cards:
         embeds.append(card_embed(bot, cards[0], 0, len(cards), server))
     return {"embeds": embeds, "view": panel_view(cards, 0)}
 
 
-
 async def show_card(interaction: discord.Interaction, index: int) -> None:
     """From the public panel: open a private copy on that guild. From a private copy: move it."""
     bot = bot_of(interaction)
-    cards = guild_scan(bot).cards
+    cards = alliance_guilds(bot)
     if not cards:
         raise GameError("Aucune guilde à afficher pour le moment.")
     index %= len(cards)
@@ -75,7 +71,6 @@ async def show_card(interaction: discord.Interaction, index: int) -> None:
         await interaction.response.edit_message(embed=embed, view=view)
     else:
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
-
 
 
 async def open_form(interaction: discord.Interaction) -> None:
@@ -93,8 +88,7 @@ async def open_form(interaction: discord.Interaction) -> None:
         raise GameError("Tu as déjà une demande en cours : un admin va te répondre en MP.")
     if not isinstance(bot.get_channel(int(cfg.channels.tickets or 0)), discord.TextChannel):
         raise GameError("Le recrutement n'est pas encore configuré (salon des tickets) : préviens un admin.")
-    await interaction.response.send_modal(RequestModal([c.name for c in guild_scan(bot).cards]))
-
+    await interaction.response.send_modal(RequestModal([c.name for c in alliance_guilds(bot)]))
 
 
 class RequestButton(discord.ui.Button):
@@ -104,7 +98,6 @@ class RequestButton(discord.ui.Button):
 
     async def callback(self, interaction: discord.Interaction) -> None:
         await open_form(interaction)
-
 
 
 class CardNav(discord.ui.DynamicItem[discord.ui.Button], template=r"lp:rec:card:(?P<dir>[pn]):(?P<idx>\d+)"):
@@ -126,14 +119,12 @@ class CardNav(discord.ui.DynamicItem[discord.ui.Button], template=r"lp:rec:card:
             await show_error(interaction, exc)
 
 
-
 class RequestView(BaseView):
     """Answers the request button on every message (public panel, private copies, panels posted before)."""
 
     def __init__(self):
         super().__init__(timeout=None)
         self.add_item(RequestButton())
-
 
 
 class WelcomeView(BaseView):

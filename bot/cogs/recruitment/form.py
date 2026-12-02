@@ -19,7 +19,6 @@ log = logging.getLogger(__name__)
 NO_PREFERENCE = ("__none__", "Aucune préférence")
 
 
-
 class RequestModal(BaseModal, title="Demande pour rejoindre une guilde"):
     def __init__(self, guild_names: list[str]):
         super().__init__(timeout=900)

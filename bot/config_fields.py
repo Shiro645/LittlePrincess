@@ -36,7 +36,7 @@ SECTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
     "progress": ("⭐ Progression", ("leveling", "titles", "achievements", "heroes", "weapons", "weapon_names")),
     "combat": ("⚔️ Combat", ("combat", "elements", "colosseum", "dummy")),
     "games": ("🎉 Jeux & événements", ("boss", "boss_rewards", "boss_roster", "wordle")),
-    "alliance": ("🏰 Alliance", ("recruitment", "recruitment_guilds", "recruitment_messages")),
+    "alliance": ("🏰 Alliance", ("recruitment", "recruitment_messages")),
 }
 
 CATEGORIES = {
@@ -68,7 +68,6 @@ CATEGORIES = {
     "boss_roster": "🐉 Boss : liste",
     "wordle": "🧩 Wordle",
     "recruitment": "📨 Recrutement : salons & rôles",
-    "recruitment_guilds": "🏰 Guildes de l'alliance",
     "recruitment_messages": "✉️ Recrutement : messages",
 }
 
@@ -361,9 +360,11 @@ FIELDS: list[Field] = [
     _f("recruitment.channels.tickets", "recruitment", "Salon des tickets", "channel",
        "Chaque demande y ouvre un fil privé pour le staff. Le bot doit pouvoir y créer des fils privés.", min=None),
     _f("recruitment.channels.forum", "recruitment", "Forum des guildes", "channel",
-       "Un post par guilde : titre = nom de la guilde (le même que dans 🏰 Guildes de l'alliance), texte = "
-       "présentation, tags = style. « Places : 30 » dans le texte donne le nombre de places. Il faut activer "
-       "*Message Content Intent* dans le Developer Portal pour que le bot lise le texte.", min=None, item="forum"),
+       "La liste des guildes : un post par guilde. Titre = nom exact de la guilde en jeu, texte = présentation, "
+       "tags = style, « Places : 30 » dans le texte = nombre de places (30 sinon). Le bot crée le rôle de la guilde "
+       "(ou reprend le rôle du même nom) et le donne à l'auteur du post. Les posts épinglés ne sont pas des guildes. "
+       "Réserve la création de posts au staff et aux chefs. Il faut activer *Message Content Intent* dans le "
+       "Developer Portal pour que le bot lise le texte.", min=None, item="forum"),
     _f("recruitment.roles.pending", "recruitment", "Rôle « En attente »", "role",
        "Donné quand le joueur envoie le formulaire, retiré à la validation ou au refus.", min=None),
     _f("recruitment.roles.recruit", "recruitment", "Rôle « Recrue »", "role",
@@ -562,28 +563,9 @@ def set_field(cfg: dict, field: Field, value: Any) -> dict:
     return cfg
 
 
-def guild_list(cfg: dict) -> list[dict]:
-    """Alliance guilds: [{"name", "role", "capacity"}]."""
-    guilds = (cfg.get("recruitment") or {}).get("guilds") or []
-    return [g for g in guilds if isinstance(g, dict)]
-
-
-def set_guild(cfg: dict, role_id: int, name: str, capacity: int) -> dict:
-    """Add a guild, or update the one using this role."""
-    guilds = [g for g in guild_list(cfg) if g.get("role") != role_id]
-    guilds.append({"name": name, "role": role_id, "capacity": capacity})
-    cfg.setdefault("recruitment", {})["guilds"] = sorted(guilds, key=lambda g: g["name"].lower())
-    return cfg
-
-
-def remove_guild(cfg: dict, role_id: int) -> dict:
-    cfg.setdefault("recruitment", {})["guilds"] = [g for g in guild_list(cfg) if g.get("role") != role_id]
-    return cfg
-
-
 def covered_paths() -> set[str]:
-    """Every config.json path handled by the editor (fields, hidden keys, guilds screen)."""
-    return {f.key for f in FIELDS} | set(HIDDEN) | {"recruitment.guilds"}
+    """Every config.json path handled by the editor (fields and hidden keys)."""
+    return {f.key for f in FIELDS} | set(HIDDEN)
 
 
 def is_covered(path: str) -> bool:

@@ -8,7 +8,7 @@ from typing import Optional
 import discord
 
 from ...services.collection import GameError
-from ...services.guild_forum import ForumScan, build_cards, capacity_of
+from ...services.guild_forum import GuildCard
 from ...ui.views import is_staff
 from .._common import bot_of
 
@@ -18,30 +18,26 @@ log = logging.getLogger(__name__)
 OPEN_STATUSES = ("open", "oriented", "waiting")
 
 
-
 def rcfg(bot):
     return bot.cfg.recruitment
 
 
+def alliance_guilds(bot) -> list[GuildCard]:
+    """The guilds of the alliance: one per post of the guild forum, each with its Discord role."""
+    cog = bot.get_cog("Recruitment")
+    return cog.guild_cards() if cog else []
 
-def alliance_guilds(bot) -> list[dict]:
-    return [g for g in (rcfg(bot).get("guilds") or []) if isinstance(g, dict) and g.get("role")]
 
-
-
-def guild_by_role(bot, role_id: Optional[int]) -> Optional[dict]:
-    return next((g for g in alliance_guilds(bot) if int(g["role"]) == int(role_id or 0)), None)
-
+def guild_by_role(bot, role_id: Optional[int]) -> Optional[GuildCard]:
+    return next((g for g in alliance_guilds(bot) if g.role == int(role_id or 0)), None)
 
 
 def role_of(server: discord.Guild, role_id) -> Optional[discord.Role]:
     return server.get_role(int(role_id)) if role_id else None
 
 
-
 def role_ids(values) -> set[int]:
     return {int(v) for v in (values or []) if v}
-
 
 
 def fill(text: str, **values: str) -> str:
@@ -51,25 +47,9 @@ def fill(text: str, **values: str) -> str:
     return text
 
 
-
-def guild_scan(bot) -> ForumScan:
-    """Guilds to present (forum posts matched with /config), or every /config guild without a forum."""
-    cog = bot.get_cog("Recruitment")
-    return cog.scan() if cog else build_cards(alliance_guilds(bot), None)
-
-
-
-def guild_capacity(bot, guild: dict) -> int:
-    """Places of a guild: read in its forum post, else from /config."""
-    card = next((c for c in guild_scan(bot).cards if c.role == int(guild["role"])), None)
-    return card.capacity if card else capacity_of(guild)
-
-
-
-def members_count(server: discord.Guild, guild: dict) -> int:
-    role = role_of(server, guild["role"])
+def members_count(server: discord.Guild, guild: GuildCard) -> int:
+    role = role_of(server, guild.role)
     return len(role.members) if role else 0
-
 
 
 def can_manage(bot, member: discord.abc.User) -> bool:
@@ -77,7 +57,6 @@ def can_manage(bot, member: discord.abc.User) -> bool:
     if is_staff(bot.cfg, member):
         return True
     return isinstance(member, discord.Member) and bool(role_ids(rcfg(bot).roles.admins) & {r.id for r in member.roles})
-
 
 
 def can_validate(bot, member: discord.abc.User, guild_role: Optional[int]) -> bool:
@@ -89,7 +68,6 @@ def can_validate(bot, member: discord.abc.User, guild_role: Optional[int]) -> bo
     mine = {r.id for r in member.roles}
     chiefs = role_ids(rcfg(bot).roles.leaders) | role_ids(rcfg(bot).roles.officers)
     return bool(chiefs & mine) and int(guild_role) in mine
-
 
 
 def guild_chiefs(bot, server: discord.Guild, guild_role: Optional[int]) -> list[discord.Member]:
@@ -132,14 +110,12 @@ async def check_manager(interaction: discord.Interaction) -> bool:
     return False
 
 
-
 async def send_dm(member: discord.abc.User, text: str) -> bool:
     try:
         await member.send(text)
         return True
     except discord.HTTPException:
         return False
-
 
 
 async def fetch_user(bot, user_id: int) -> Optional[discord.User]:
@@ -150,7 +126,6 @@ async def fetch_user(bot, user_id: int) -> Optional[discord.User]:
         return await bot.fetch_user(user_id)
     except discord.HTTPException:
         return None
-
 
 
 async def change_roles(bot, member: discord.Member, add: list, remove: list, reason: str) -> Optional[str]:
@@ -174,7 +149,6 @@ async def change_roles(bot, member: discord.Member, add: list, remove: list, rea
     return error
 
 
-
 def roles_log(member: discord.abc.User, add: list, remove: list, reason: str, error: Optional[str] = None) -> str:
     """"🎭 @pseudo a reçu le rôle @En attente (Recrutement : demande envoyée)"."""
     def names(roles):
@@ -189,12 +163,10 @@ def roles_log(member: discord.abc.User, add: list, remove: list, reason: str, er
     return f"🎭 {member.mention} a {' et '.join(changes)} ({reason})"
 
 
-
 async def open_ticket(bot, user_id: int):
     marks = ",".join("?" * len(OPEN_STATUSES))
     return await bot.db.fetchone(f"SELECT * FROM recruit_tickets WHERE user_id = ? AND status IN ({marks}) "
                                  "ORDER BY id DESC LIMIT 1", (user_id, *OPEN_STATUSES))
-
 
 
 async def live_ticket(bot, ticket_id: int):
@@ -204,7 +176,6 @@ async def live_ticket(bot, ticket_id: int):
     if ticket["status"] not in OPEN_STATUSES:
         raise GameError("Ce ticket est déjà fermé.")
     return ticket
-
 
 
 async def close_thread(channel) -> None:

@@ -1,41 +1,37 @@
-"""Guild forum: posts matched with the /config guilds, places read from the post."""
+"""Guild forum: which posts are guilds, places read in the text, cards built from the saved links."""
 
 import unittest
 
-from bot.services.guild_forum import ForumPost, build_cards, parse_places
-
-GUILDS = [{"name": "Kanterbury", "role": 100, "capacity": 30}, {"name": "Invaders", "role": 200, "capacity": 25}]
+from bot.services.guild_forum import ForumPost, GuildCard, make_cards, parse_places, select_posts
 
 
 class GuildForumTest(unittest.TestCase):
     def test_parse_places(self):
-        self.assertEqual(parse_places("Guilde chill.\nPlaces : 28"), 28)
-        self.assertEqual(parse_places("On recrute, 30 places au total"), 30)
-        self.assertEqual(parse_places("place: 12"), 12)
-        self.assertIsNone(parse_places("Guilde tryhard, raids tous les soirs"))
-        self.assertIsNone(parse_places(""))
+        self.assertEqual(parse_places("Guilde chill\nPlaces : 28"), 28)
+        self.assertEqual(parse_places("On recrute, 12 places libres"), 12)
+        self.assertEqual(parse_places("places=5"), 5)
+        self.assertIsNone(parse_places("Pas de nombre ici"))
+        self.assertIsNone(parse_places("Places : 0"))
 
-    def test_without_forum_every_config_guild(self):
-        scan = build_cards(GUILDS, None)
-        self.assertEqual([c.name for c in scan.cards], ["Invaders", "Kanterbury"])
-        self.assertEqual(scan.cards[0].capacity, 25)
-        self.assertEqual((scan.orphans, scan.missing), ([], []))
+    def test_select_posts(self):
+        posts = [ForumPost(3, "kanterbury ", "copie"), ForumPost(1, "Kanterbury", "Places : 28"),
+                 ForumPost(2, "Règles du forum", pinned=True), ForumPost(4, "Invaders"), ForumPost(5, "   ")]
+        guilds, duplicates = select_posts(posts)
+        self.assertEqual([p.id for p in guilds], [1, 4])            # oldest first, pinned and blank skipped
+        self.assertEqual([p.id for p in duplicates], [3])           # same title (case and spaces ignored)
+        self.assertEqual((guilds[0].name, guilds[0].capacity, guilds[1].capacity), ("Kanterbury", 28, 30))
+        self.assertEqual(ForumPost(9, "  Les   Invaders ").name, "Les Invaders")
 
-    def test_posts_matched_by_title(self):
-        posts = [ForumPost(3, "  kanterbury ", "Guilde chill.\nPlaces : 28", ("😌 chill",)),
-                 ForumPost(4, "Règles du forum", "Lis-moi"),
-                 ForumPost(5, "Kanterbury", "Doublon plus récent")]
-        scan = build_cards(GUILDS, posts)
-        self.assertEqual(len(scan.cards), 1)
-        card = scan.cards[0]
-        self.assertEqual((card.name, card.role, card.capacity, card.title, card.post_id), ("Kanterbury", 100, 28, "kanterbury", 3))
-        self.assertEqual((card.description, card.tags), ("Guilde chill.\nPlaces : 28", ("😌 chill",)))
-        self.assertEqual(scan.orphans, ["Règles du forum"])
-        self.assertEqual(scan.missing, ["Invaders"])
-
-    def test_places_default_to_config(self):
-        scan = build_cards(GUILDS, [ForumPost(1, "Invaders", "Pas de nombre ici")])
-        self.assertEqual(scan.cards[0].capacity, 25)
+    def test_make_cards(self):
+        links = [GuildCard("Kanterbury", 100, 25, post_id=1), GuildCard("Invaders", 200, 30, post_id=2)]
+        # Forum not read yet: the saved names and places
+        self.assertEqual([(c.name, c.role, c.capacity) for c in make_cards(links, None)],
+                         [("Invaders", 200, 30), ("Kanterbury", 100, 25)])
+        # Read: text, tags and places of the posts
+        posts = [ForumPost(1, "Kanterbury", " Guilde chill\nPlaces : 28 ", ("😌 chill",))]
+        cards = make_cards(links, posts)
+        self.assertEqual(cards[1], GuildCard("Kanterbury", 100, 28, "Guilde chill\nPlaces : 28", ("😌 chill",), 1))
+        self.assertEqual(cards[0].description, "")                   # Invaders: post not in this read
 
 
 if __name__ == "__main__":

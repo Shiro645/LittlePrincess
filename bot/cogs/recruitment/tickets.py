@@ -9,10 +9,11 @@ from typing import Optional, Sequence
 import discord
 
 from ...services.collection import GameError
+from ...services.guild_forum import GuildCard
 from ...ui.views import BaseView, show_error
 from .._common import bot_of
 from .common import (OPEN_STATUSES, add_to_thread, alliance_guilds, can_validate, change_roles, check_manager,
-                     close_thread, fetch_thread, fetch_user, fill, guild_by_role, guild_capacity, guild_chiefs,
+                     close_thread, fetch_thread, fetch_user, fill, guild_by_role, guild_chiefs,
                      live_ticket, members_count, rcfg, role_ids, role_of, send_dm)
 
 log = logging.getLogger(__name__)
@@ -24,11 +25,10 @@ ANSWERS = (("ign", "Pseudo en jeu"), ("level", "Niveau du compte"), ("power", "P
            ("availability", "Disponibilités"), ("wanted", "Guilde souhaitée"))
 
 
-
 def status_text(bot, ticket) -> str:
     who = f" par <@{ticket['handled_by']}>" if ticket["handled_by"] else ""
     guild = guild_by_role(bot, ticket["guild_role"])
-    name = f"**{guild['name']}**" if guild else "?"
+    name = f"**{guild.name}**" if guild else "?"
     return {
         "open": "🆕 Nouvelle demande, en attente d'un admin",
         "oriented": f"➡️ Orienté vers {name}{who} : en attente de validation",
@@ -36,7 +36,6 @@ def status_text(bot, ticket) -> str:
         "accepted": f"✅ Validé dans {name}{who}",
         "refused": f"❌ Refusé{who}",
     }.get(ticket["status"], ticket["status"])
-
 
 
 def ticket_embed(bot, ticket, member: Optional[discord.Member]) -> discord.Embed:
@@ -60,19 +59,17 @@ def ticket_embed(bot, ticket, member: Optional[discord.Member]) -> discord.Embed
     return e
 
 
-
 def ticket_view(bot, ticket, server: Optional[discord.Guild]) -> Optional[discord.ui.View]:
     if ticket["status"] not in OPEN_STATUSES:
         return None
     view = BaseView(timeout=None)
-    guilds = [{**g, "capacity": guild_capacity(bot, g)} for g in alliance_guilds(bot)]
+    guilds = alliance_guilds(bot)
     if guilds:
         view.add_item(SendSelect(ticket["id"], guilds, server, ticket["guild_role"]))
     view.add_item(TicketButton("wait", ticket["id"]))
     view.add_item(TicketButton("refuse", ticket["id"]))
     view.add_item(TicketButton("accept", ticket["id"], disabled=not ticket["guild_role"]))
     return view
-
 
 
 async def refresh_ticket(bot, ticket_id: int, interaction: discord.Interaction, note: Optional[str] = None,
@@ -92,7 +89,6 @@ async def refresh_ticket(bot, ticket_id: int, interaction: discord.Interaction, 
         await interaction.followup.send(note, allowed_mentions=mentions if ping else discord.AllowedMentions.none())
 
 
-
 async def log_decision(bot, ticket_id: int, interaction: discord.Interaction, action: str, dm_sent: bool) -> None:
     """"🎫 Ticket n°3 (#fil) : @admin valide @joueur dans **Kanterbury**"."""
     where = f" ({interaction.channel.mention})" if isinstance(interaction.channel, discord.Thread) else ""
@@ -100,16 +96,15 @@ async def log_decision(bot, ticket_id: int, interaction: discord.Interaction, ac
     await bot.log_event(f"🎫 Ticket n°{ticket_id}{where} : {interaction.user.mention} {action}.{dm}")
 
 
-
 class SendSelect(discord.ui.DynamicItem[discord.ui.Select], template=r"lp:rec:send:(?P<tid>\d+)"):
-    def __init__(self, ticket_id: int, guilds: Optional[list[dict]] = None, server: Optional[discord.Guild] = None,
+    def __init__(self, ticket_id: int, guilds: Optional[list[GuildCard]] = None, server: Optional[discord.Guild] = None,
                  current: Optional[int] = None):
         options = []
         for g in (guilds or [])[:25]:
-            count = f"{members_count(server, g)}/{g.get('capacity', 30)} membres" if server else ""
-            options.append(discord.SelectOption(label=f"Envoyer vers : {g['name']}"[:100], value=str(g["role"]),
+            count = f"{members_count(server, g)}/{g.capacity} membres" if server else ""
+            options.append(discord.SelectOption(label=f"Envoyer vers : {g.name}"[:100], value=str(g.role),
                                                 description=count or None, emoji="🏰",
-                                                default=int(g["role"]) == int(current or 0)))
+                                                default=g.role == int(current or 0)))
         super().__init__(discord.ui.Select(placeholder="Envoyer vers : choisir une guilde…", row=0,
                                            custom_id=f"lp:rec:send:{ticket_id}",
                                            options=options or [discord.SelectOption(label="—", value="0")]))
@@ -133,25 +128,24 @@ class SendSelect(discord.ui.DynamicItem[discord.ui.Select], template=r"lp:rec:se
         role_id = int(self.item.values[0])
         guild = guild_by_role(bot, role_id)
         if guild is None:
-            raise GameError("Cette guilde n'existe plus dans la config.")
+            raise GameError("Cette guilde n'existe plus (son post a été supprimé du forum).")
         ticket = await live_ticket(bot, self.ticket_id)
         await bot.db.execute("UPDATE recruit_tickets SET status = 'oriented', guild_role = ?, handled_by = ? WHERE id = ?",
                              (role_id, interaction.user.id, self.ticket_id))
         user = await fetch_user(bot, ticket["user_id"])
-        sent = user is not None and await send_dm(user, fill(rcfg(bot).messages.oriented, guild=guild["name"]))
-        note = (f"➡️ {interaction.user.mention} oriente le joueur vers **{guild['name']}**. "
+        sent = user is not None and await send_dm(user, fill(rcfg(bot).messages.oriented, guild=guild.name))
+        note = (f"➡️ {interaction.user.mention} oriente le joueur vers **{guild.name}**. "
                 + ("MP envoyé." if sent else "⚠️ MP impossible (messages privés fermés) : préviens-le autrement."))
         chiefs = guild_chiefs(bot, interaction.guild, role_id) if interaction.guild else []
         await add_to_thread(interaction.channel, chiefs)
         if chiefs:
-            note += (f"\n👑 Chefs et officiers de **{guild['name']}** ajoutés au ticket : "
+            note += (f"\n👑 Chefs et officiers de **{guild.name}** ajoutés au ticket : "
                      + " ".join(c.mention for c in chiefs) + ". Quand il vous a rejoints en jeu, validez avec ✅ Valider.")
         else:
-            note += f"\n⚠️ Aucun chef ni officier de **{guild['name']}** trouvé : seul un admin pourra valider."
+            note += f"\n⚠️ Aucun chef ni officier de **{guild.name}** trouvé : seul un admin pourra valider."
         await refresh_ticket(bot, self.ticket_id, interaction, note, ping=chiefs)
         await log_decision(bot, self.ticket_id, interaction,
-                           f"oriente <@{ticket['user_id']}> vers **{guild['name']}**", sent)
-
+                           f"oriente <@{ticket['user_id']}> vers **{guild.name}**", sent)
 
 
 class TicketButton(discord.ui.DynamicItem[discord.ui.Button], template=r"lp:rec:(?P<action>wait|refuse|accept):(?P<tid>\d+)"):
@@ -226,28 +220,28 @@ class TicketButton(discord.ui.DynamicItem[discord.ui.Button], template=r"lp:rec:
         guild = guild_by_role(bot, ticket["guild_role"])
         if guild is None:
             raise GameError("Oriente d'abord le joueur vers une guilde (menu « Envoyer vers »).")
-        if not can_validate(bot, interaction.user, guild["role"]):
-            raise GameError(f"Seuls les admins du recrutement, ou un chef / officier de **{guild['name']}**, "
+        if not can_validate(bot, interaction.user, guild.role):
+            raise GameError(f"Seuls les admins du recrutement, ou un chef / officier de **{guild.name}**, "
                             "peuvent valider ce joueur.")
         server = interaction.guild
         member = server.get_member(ticket["user_id"]) if server else None
         if member is None:
             raise GameError("Ce joueur n'est plus sur le serveur.")
         error = await change_roles(
-            bot, member, [role_of(server, cfg.roles.member), role_of(server, guild["role"])],
+            bot, member, [role_of(server, cfg.roles.member), role_of(server, guild.role)],
             [role_of(server, cfg.roles.pending), role_of(server, cfg.roles.recruit)],
-            f"Recrutement : validé dans {guild['name']}")
+            f"Recrutement : validé dans {guild.name}")
         if error:
             raise GameError(error[0].upper() + error[1:] + ".")
         await bot.db.execute("UPDATE recruit_tickets SET status = 'accepted', handled_by = ?, closed_at = datetime('now') "
                              "WHERE id = ?", (interaction.user.id, self.ticket_id))
-        sent = await send_dm(member, fill(cfg.messages.accepted, guild=guild["name"]))
-        note = (f"✅ {interaction.user.mention} valide {member.mention} dans **{guild['name']}** : rôles mis à jour"
+        sent = await send_dm(member, fill(cfg.messages.accepted, guild=guild.name))
+        note = (f"✅ {interaction.user.mention} valide {member.mention} dans **{guild.name}** : rôles mis à jour"
                 + (", MP de bienvenue envoyé." if sent else ". ⚠️ MP impossible (messages privés fermés).")
                 + " Ticket fermé.")
         await refresh_ticket(bot, self.ticket_id, interaction, note)
         await log_decision(bot, self.ticket_id, interaction,
-                           f"valide {member.mention} dans **{guild['name']}**", sent)
+                           f"valide {member.mention} dans **{guild.name}**", sent)
         await close_thread(interaction.channel)
 
 

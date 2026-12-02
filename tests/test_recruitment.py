@@ -28,11 +28,15 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         rec = cfg.recruitment
         rec.roles["pending"], rec.roles["recruit"], rec.roles["member"] = 11, 12, 13
         rec.roles["admins"], rec.roles["leaders"], rec.roles["officers"] = [20], [21], [22]
-        rec["guilds"] = [{"name": "Kanterbury", "role": 100, "capacity": 30},
-                         {"name": "Invaders", "role": 200, "capacity": 30}]
         self.db = Database(tmp / "rec.db")
         await self.db.connect()
         self.bot = LittlePrincess(AppContext(cfg, self.db, make_data(cfg, tmp)), guild_id=None)
+        # Two guilds (forum posts 1 and 2), as saved by the forum sync
+        from bot.cogs.recruitment.cog import Recruitment
+        from bot.services.guild_forum import GuildCard
+        self.cog = Recruitment(self.bot)
+        self.cog.guilds = [GuildCard("Invaders", 200, 30, post_id=2), GuildCard("Kanterbury", 100, 30, post_id=1)]
+        self.bot.get_cog = lambda name: self.cog if name == "Recruitment" else None
         self.roles = {i: self.role(i) for i in (11, 12, 13, 20, 21, 22, 100, 200)}
 
     async def asyncTearDown(self):
@@ -51,6 +55,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         member.guild_permissions = SimpleNamespace(administrator=admin)
         member.joined_at = None
         member.display_avatar = SimpleNamespace(url="https://example.com/a.png")
+        member.bot = False
         member.add_roles = AsyncMock(side_effect=lambda *roles, reason=None: member.roles.extend(roles))
         member.remove_roles = AsyncMock(side_effect=lambda *roles, reason=None: [member.roles.remove(r) for r in roles])
         member.send = AsyncMock()
@@ -172,12 +177,12 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
             await open_form(interaction)
 
     def cog_with_posts(self, posts):
-        from bot.cogs.recruitment.cog import Recruitment
-        cog = Recruitment(self.bot)
+        from bot.services.guild_forum import GuildCard, make_cards
+        roles = {"Kanterbury": 100, "Invaders": 200}
         self.bot.cfg.recruitment.channels["forum"] = 900
-        cog.posts, cog.posts_forum = posts, 900
-        self.bot.get_cog = lambda name: cog if name == "Recruitment" else None
-        return cog
+        self.cog.posts = posts
+        self.cog.guilds = make_cards([GuildCard(p.name, roles[p.name], post_id=p.id) for p in posts], posts)
+        return self.cog
 
     def server(self):
         server = MagicMock()
@@ -225,11 +230,12 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
     async def test_places_from_the_forum_in_the_ticket_menu(self):
         from bot.cogs.recruitment.tickets import ticket_view
         from bot.services.guild_forum import ForumPost
-        self.cog_with_posts([ForumPost(1, "Kanterbury", "Places : 28")])
+        self.cog_with_posts([ForumPost(1, "Kanterbury", "Places : 28"), ForumPost(2, "Invaders")])
         ticket = await self.db.fetchone("SELECT * FROM recruit_tickets WHERE id = ?", (await self.new_ticket(),))
         options = ticket_view(self.bot, ticket, self.server()).children[0].item.options
-        # Kanterbury: 28 places in its post; Invaders has no post: 30 from /config
-        self.assertEqual([o.description for o in options], ["0/28 membres", "0/30 membres"])
+        # Kanterbury: 28 places in its post; Invaders: no number, 30
+        self.assertEqual([(o.label, o.description) for o in options],
+                         [("Envoyer vers : Invaders", "0/30 membres"), ("Envoyer vers : Kanterbury", "0/28 membres")])
 
     def test_form_guild_menu(self):
         from bot.cogs.recruitment.form import RequestModal
@@ -249,41 +255,144 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         no_guild = RequestModal([])
         self.assertEqual((len(no_guild.to_dict()["components"]), no_guild.wanted_guild()), (4, ""))
 
-    async def test_read_forum(self):
-        from bot.cogs.recruitment.cog import Recruitment
-        cog = Recruitment(self.bot)
-        self.bot.cfg.recruitment.channels["forum"] = 900
+    def forum_role(self, role_id, name, admin=False):
+        role = self.role(role_id)
+        role.name, role.managed = name, False
+        role.permissions = self.discord.Permissions(administrator=admin)
+        role.edit = AsyncMock(side_effect=lambda name, reason=None: setattr(role, "name", name))
+        self.roles[role_id] = role
+        return role
 
-        def post(post_id, name, body, tags):
-            thread = MagicMock(spec=self.discord.Thread)
-            thread.id, thread.name, thread.starter_message = post_id, name, None
-            thread.applied_tags = [SimpleNamespace(name=n, emoji=e) for n, e in tags]
-            thread.fetch_message = AsyncMock(return_value=SimpleNamespace(content=body))
-            return thread
+    def forum(self, posts, archived=(), archived_fails=False):
+        def thread(post_id, name, body="", tags=(), author=0, pinned=False):
+            t = MagicMock(spec=self.discord.Thread)
+            t.id, t.name, t.starter_message, t.owner_id = post_id, name, None, author
+            t.flags = SimpleNamespace(pinned=pinned)
+            t.applied_tags = [SimpleNamespace(name=n, emoji=e) for n, e in tags]
+            t.fetch_message = AsyncMock(return_value=SimpleNamespace(content=body))
+            return t
 
-        active = post(1, "Kanterbury", "Guilde chill\nPlaces : 28", [("chill", "😌")])
-        archived = post(2, "Invaders", "Guilde tryhard", [("tryhard", None)])
-        rules = post(3, "Règles", "À lire", [])
         forum = MagicMock(spec=self.discord.ForumChannel)
-        forum.threads = [active, rules]
+        forum.threads = [thread(*p) for p in posts]
+        old = [thread(*p) for p in archived]
 
         async def archived_threads(limit=None):
-            yield archived
+            if archived_fails:
+                raise self.discord.HTTPException(MagicMock(status=403, reason="Forbidden"), "Missing Access")
+            for t in old:
+                yield t
 
         forum.archived_threads = archived_threads
-        self.bot.get_channel = lambda cid: forum if cid == 900 else None
-        await cog.read_forum()
-        scan = cog.scan()
-        self.assertEqual([(c.name, c.capacity, c.tags) for c in scan.cards],
-                         [("Invaders", 30, ("tryhard",)), ("Kanterbury", 28, ("😌 chill",))])
-        self.assertEqual(scan.orphans, ["Règles"])
-        rules.fetch_message.assert_not_awaited()          # the text of posts not shown is not fetched
+        forum.guild = self.forum_server
+        return forum
 
-        # Forum missing: back to the /config guilds, without description
-        self.bot.get_channel = lambda cid: None
-        await cog.read_forum()
-        self.assertTrue(cog.forum_problem)
-        self.assertEqual([c.description for c in cog.scan().cards], ["", ""])
+    async def test_sync_guilds(self):
+        logs = self.logs_channel()
+        self.bot.cfg.recruitment.channels["forum"] = 900
+        self.bot.cfg.recruitment["guilds"] = [{"name": "Les Anciens", "role": 400, "capacity": 30}]   # former list
+        author = self.member(7, [])
+        invaders = self.forum_role(200, "invaders")
+        self.forum_role(400, "Anciens (vieux nom)")                 # name differs: found through the former list
+        self.forum_role(500, "Staff", admin=True)
+        created = self.forum_role(300, "Kanterbury")
+        server = self.forum_server = MagicMock()
+        self.created = {200, 400, 500}                               # roles that exist on the server
+        server.get_role.side_effect = lambda rid: self.roles[rid] if rid in self.created else None
+        type(server).roles = property(lambda _: [self.roles[r] for r in sorted(self.created)])
+
+        async def create_role(name, permissions=None, reason=None):
+            self.created.add(300)
+            return created
+
+        server.create_role = AsyncMock(side_effect=create_role)
+        server.get_member.side_effect = lambda uid: author if uid == 7 else None
+        server.fetch_member = AsyncMock(side_effect=self.discord.NotFound(MagicMock(status=404, reason="x"), "Unknown"))
+
+        posts = [(1, "Kanterbury", "Guilde chill\nPlaces : 28", [("chill", "😌")], 7),
+                 (3, "Règles du forum", "À lire", [], 7, True),
+                 (5, "kanterbury", "copie", [], 7),
+                 (6, "Staff", "", [], 0),
+                 (8, "Les Anciens", "", [], 9)]
+        forum = self.forum(posts, archived=[(2, "Invaders", "Guilde tryhard", [("tryhard", None)], 0)])
+        self.bot.get_channel = lambda cid: {900: forum, 800: logs}.get(cid)
+        self.cog.guilds = []
+        await self.cog.sync()
+
+        # Kanterbury: role created and given to the author; Invaders: role of the same name; Les Anciens: role of
+        # the former /config list; Staff: an admin role is never used; the pinned post and the duplicate are skipped
+        self.assertEqual([(c.name, c.role, c.capacity, c.tags) for c in self.cog.guilds],
+                         [("Invaders", 200, 30, ("tryhard",)), ("Kanterbury", 300, 28, ("😌 chill",)),
+                          ("Les Anciens", 400, 30, ())])
+        server.create_role.assert_awaited_once()
+        self.assertEqual(server.create_role.await_args.kwargs["name"], "Kanterbury")
+        self.assertIn(created, author.roles)
+        self.assertEqual(self.cog.duplicates, ["kanterbury"])
+        self.assertEqual(len(self.cog.problems), 1, self.cog.problems)
+        self.assertIn("« Staff »", self.cog.problems[0])
+        lines = [call.args[0] for call in logs.send.await_args_list]
+        self.assertIn("🏰 Nouvelle guilde **Kanterbury** (<#1>) : rôle <@&300> créé.", lines)
+        self.assertIn("🎭 <@7> a reçu le rôle <@&300> (Guilde du forum : auteur du post « Kanterbury »)", lines)
+        self.assertIn("🏰 Nouvelle guilde **Invaders** (<#2>) : rôle <@&200> existant repris.", lines)
+
+        # The saved links survive a restart: the guilds are known before the forum is read
+        from bot.cogs.recruitment.cog import Recruitment
+        fresh = Recruitment(self.bot)
+        await fresh.load_guilds()
+        self.assertEqual([(c.name, c.role) for c in fresh.guilds],
+                         [("Invaders", 200), ("Kanterbury", 300), ("Les Anciens", 400)])
+
+        # Renamed post: the role follows; nothing is created again
+        forum.threads = [t for t in forum.threads if t.id != 5]     # (else the copy "kanterbury" becomes a guild)
+        forum.threads[0].name = "Kanterbury II"
+        await self.cog.sync()
+        created.edit.assert_awaited_once()
+        self.assertEqual(created.name, "Kanterbury II")
+        self.assertEqual(server.create_role.await_count, 1)
+        self.assertIn("✏️ Guilde renommée : **Kanterbury** → **Kanterbury II** (rôle <@&300>).",
+                      [call.args[0] for call in logs.send.await_args_list])
+
+        # Archived posts unreadable: Invaders may still exist, it is not forgotten
+        forum.archived_threads = self.forum([], archived_fails=True).archived_threads
+        await self.cog.sync()
+        self.assertIn("Invaders", [c.name for c in self.cog.guilds])
+
+        # Post deleted (complete read): the guild is no longer offered, its role is kept
+        forum.archived_threads = self.forum([]).archived_threads
+        await self.cog.sync()
+        self.assertNotIn("Invaders", [c.name for c in self.cog.guilds])
+        self.assertIn("🗑️ Le post de la guilde **Invaders** n'existe plus : elle n'est plus proposée. Son rôle <@&200> "
+                      "est gardé.", [call.args[0] for call in logs.send.await_args_list])
+        invaders.delete.assert_not_called()
+
+    async def test_new_post_updates_the_panel(self):
+        logs = self.logs_channel()
+        self.bot.cfg.recruitment.channels["forum"] = 900
+        role = self.forum_role(300, "Kanterbury")
+        server = self.forum_server = MagicMock()
+        server.get_role.side_effect = lambda rid: role if rid == 300 else None
+        type(server).roles = property(lambda _: [])
+        server.create_role = AsyncMock(return_value=role)
+        server.get_member.return_value = None
+        server.fetch_member = AsyncMock(side_effect=self.discord.NotFound(MagicMock(status=404, reason="x"), "Unknown"))
+        forum = self.forum([])
+        panel_message = MagicMock()
+        panel_message.edit = AsyncMock()
+        request = MagicMock(spec=self.discord.TextChannel)
+        request.guild = self.server()
+        request.get_partial_message.return_value = panel_message
+        self.bot.get_channel = lambda cid: {900: forum, 800: logs, 700: request}.get(cid)
+        await self.db.set_meta("recruit_panel", "700:42")              # panel posted once by /recrutement installer
+        self.cog.guilds = []
+
+        # A post appears in the forum: the panel shows the new guild by itself
+        forum.threads = self.forum([(1, "Kanterbury", "Guilde chill", [], 0)]).threads
+        thread = MagicMock(parent_id=900)
+        self.cog.schedule_refresh = lambda delay=3.0: None              # run the refresh here instead of later
+        await self.cog.on_thread_create(thread)
+        await self.cog.refresh()
+        embeds = panel_message.edit.await_args.kwargs["embeds"]
+        self.assertEqual(embeds[1].title, "🏰 Kanterbury")
+        self.assertEqual(embeds[1].description, "Guilde chill")
 
     async def test_public_panel_redrawn(self):
         from bot.services.guild_forum import ForumPost

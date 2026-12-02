@@ -105,15 +105,6 @@ class ConfigEditor:
     def category_embed(self, category: str, page: int = 0) -> discord.Embed:
         cfg = self.cfg
         e = discord.Embed(title=f"⚙️ {cf.CATEGORIES[category]}", color=ui.color(self.bot.cfg))
-        if category == "recruitment_guilds":
-            guilds = cf.guild_list(cfg)
-            e.description = "\n".join(f"🏰 **{g['name']}** · <@&{g['role']}> · {g.get('capacity', 30)} places"
-                                       for g in guilds) or "Aucune guilde pour l'instant."
-            e.add_field(name="Ajouter ou modifier", inline=False, value=(
-                "Choisis le rôle Discord de la guilde dans le menu, puis tape son **nom exact en jeu** (il est envoyé "
-                "aux joueurs orientés) et son nombre de places. Le bot compte les membres grâce à ce rôle.\n"
-                "Le rôle du bot doit être au-dessus des rôles qu'il donne (Paramètres du serveur → Rôles)."))
-            return e
         fields = cf.fields_in(category)
         pages = max(1, -(-len(fields) // PAGE_SIZE))
         lines = []
@@ -182,11 +173,6 @@ class ConfigView(BaseView):
         field = cf.FIELDS_BY_KEY.get(screen.field) if screen.field else None
         if field is not None:
             self.field_controls(field)
-        elif screen.category == "recruitment_guilds":
-            self.add_item(GuildRolePicker())
-            guilds = cf.guild_list(editor.cfg)
-            if guilds:
-                self.add_item(RemoveGuildSelect(guilds))
         elif screen.category:
             fields = cf.fields_in(screen.category)
             self.add_item(FieldSelect(fields[screen.page * PAGE_SIZE:(screen.page + 1) * PAGE_SIZE]))
@@ -562,55 +548,3 @@ class LineModal(BaseModal):
         before = "—" if index is None else cf.line_label(field, index, rows[index])
         after = cf.line_label(field, len(rows) if index is None else index, line)
         await self.panel.save_whole(interaction, field.label, before, after, mutate)
-
-
-# -- alliance guilds ---------------------------------------------------------------
-
-class GuildRolePicker(discord.ui.RoleSelect):
-    def __init__(self):
-        super().__init__(placeholder="Rôle de la guilde à ajouter ou modifier…", min_values=1, max_values=1, row=1)
-
-    async def callback(self, interaction: discord.Interaction):
-        role = self.values[0]
-        me = interaction.guild.me if interaction.guild else None
-        if role.is_default() or role.managed:
-            raise ConfigError("Ce rôle ne peut pas être donné par le bot.")
-        if me and role >= me.top_role:
-            raise ConfigError(f"{role.mention} est au-dessus du rôle du bot : déplace le rôle du bot plus haut "
-                              "dans Paramètres du serveur → Rôles.")
-        existing = next((g for g in cf.guild_list(self.view.editor.cfg) if g.get("role") == role.id), None)
-        await interaction.response.send_modal(GuildModal(self.view, role, existing))
-
-
-class GuildModal(BaseModal, title="Guilde de l'alliance"):
-    def __init__(self, view: ConfigView, role: discord.Role, existing: Optional[dict]):
-        super().__init__(timeout=600)
-        self.panel, self.role = view, role
-        self.name = discord.ui.TextInput(label="Nom exact de la guilde en jeu", max_length=50,
-                                         default=(existing or {}).get("name") or role.name)
-        self.capacity = discord.ui.TextInput(label="Nombre de places", max_length=4,
-                                             default=str((existing or {}).get("capacity", 30)))
-        self.add_item(self.name)
-        self.add_item(self.capacity)
-
-    async def on_submit(self, interaction: discord.Interaction):
-        if not self.capacity.value.strip().isdigit():
-            raise ConfigError("Le nombre de places doit être un nombre entier.")
-        name, capacity, role_id = self.name.value.strip(), int(self.capacity.value), self.role.id
-        if not name:
-            raise ConfigError("Le nom ne peut pas être vide.")
-        await self.panel.save_whole(interaction, "Guildes de l'alliance", "—",
-                                   f"{name} → <@&{role_id}> ({capacity} places)",
-                                   lambda data: cf.set_guild(data, role_id, name, capacity))
-
-
-class RemoveGuildSelect(discord.ui.Select):
-    def __init__(self, guilds: list[dict]):
-        super().__init__(placeholder="Retirer une guilde…", row=2, options=[
-            discord.SelectOption(label=f"Retirer : {g['name']}"[:100], value=str(g["role"])) for g in guilds[:25]])
-
-    async def callback(self, interaction: discord.Interaction):
-        role_id = int(self.values[0])
-        guild = next((g for g in cf.guild_list(self.view.editor.cfg) if g.get("role") == role_id), {})
-        await self.view.save_whole(interaction, "Guildes de l'alliance", f"{guild.get('name', '?')} → <@&{role_id}>",
-                                   "*retirée*", lambda data: cf.remove_guild(data, role_id))
