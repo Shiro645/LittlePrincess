@@ -242,8 +242,11 @@ Slash commands are in French (they are what players type).
    wanted guild picked in a menu, or « Aucune préférence »). Sending it gives *Pending*. The bot does not give *Recruit*: give it on arrival (Discord
    onboarding, another bot) if you use it; the bot removes it at validation.
 5. A private thread opens in the tickets channel with the player's card and roles, mentioning the admins:
-   - **Envoyer vers : [guilde]** — DM with the exact guild name (the menu shows members / places per guild);
-   - **Liste d'attente** — DM explaining the wait;
+   - **Envoyer vers : [guilde]** — DM with the exact guild name (the menu shows members / places per guild). The
+     leaders and officers of that guild (guild role + a leader or officer role) are added to the ticket and pinged,
+     so they can validate;
+   - **Liste d'attente** — DM explaining the wait. Every N days (`/config` → 🏰 Alliance → « Relance de la liste
+     d'attente », 7 by default, 0 = never), the bot reminds the admins in the ticket that the player is still waiting;
    - **Refuser** — DM, *Pending* removed, ticket closed;
    - **Valider** (admins, or a leader/officer who has that guild's role) — *Pending* and *Recruit* removed,
      *Member* + guild role given, welcome DM, ticket closed.
@@ -296,10 +299,11 @@ Layout:
 
 | Path | Content |
 |---|---|
-| `bot/game/` | Pure game rules: combat engine, gacha, stats, wordle, simulations |
-| `bot/services/` | Database-backed services: players, collection, progress, leveling |
-| `bot/cogs/` | Discord commands |
-| `bot/ui/` | Embeds, paginators, battle display, configuration panel |
+| `bot/game/` | Pure game rules: combat engine, boss, gacha, stats, wordle, simulations |
+| `bot/services/` | Database-backed services: players, collection, progress, leveling, guild forum matching |
+| `bot/cogs/` | Discord commands (`recruitment/` is a package: panel, form, tickets, cog, common helpers) |
+| `bot/ui/` | Embeds, base views (error handling, owner-only menus), paginators, battle display, configuration panel |
+| `bot/journal.py` | Logs channel: errors with their cause, posted in batches |
 | `bot/config.py` | config.json loading, merging, paths, validation |
 | `bot/config_fields.py` | /config settings catalog (labels, kinds, limits) |
 | `config/config.json` | Default configuration |

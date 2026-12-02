@@ -4,6 +4,13 @@
 written in French for the players. To release: bump __version__ in bot/__init__.py and add a
 section at the top of this file. -->
 
+## [1.8.0] - Tickets plus complets
+- 👑 Quand un admin oriente un joueur vers une guilde, les **chefs et officiers de cette guilde sont ajoutés au ticket** et mentionnés : ils peuvent valider directement
+- ⏰ **Relance de la liste d'attente** : tous les 7 jours, le bot rappelle aux admins, dans le ticket, qu'un joueur attend toujours (réglable dans `/config` → 🏰 Alliance, 0 = jamais)
+- 💥 Les erreurs des boutons et menus (boutique, boss, duels, missions, combats) affichent maintenant un message au lieu de « Échec de l'interaction », et arrivent dans le salon logs
+- 🧹 Les listes de héros et d'armes ne plantent plus si un héros ou une arme a disparu des données du jeu
+- 🛠️ Staff : `/admin reset`, `/admin boss-lancer` et `/admin boss-terminer` sont notés dans le salon logs
+
 ## [1.7.0] - Salon logs
 - 📜 Staff : nouveau réglage **« Salon logs »** dans `/config` → Salons. Le bot y écrit ses erreurs avec leur cause, les rôles qu'il donne ou retire, les demandes de recrutement et les décisions (orienté, liste d'attente, refusé, validé), les changements de `/config` et les actions du staff
 - 💥 Quand une commande plante, le staff voit tout de suite la cause dans la réponse ; les joueurs voient « Le staff a été prévenu »
