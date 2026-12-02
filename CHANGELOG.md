@@ -4,6 +4,14 @@
 written in French for the players. To release: bump __version__ in bot/__init__.py and add a
 section at the top of this file. -->
 
+## [1.12.0] - Formulaire revu
+- 📋 **Nouveau formulaire de demande** : pseudo en jeu, niveau de gardien, dégâts en raid (~ par attaque), style de guilde recherché (tryhard, académique ou chill) et guilde souhaitée. Les disponibilités ne sont plus demandées
+- ✅ Un ticket validé est fermé : sans « Gérer les fils », le bot l'archive quand même et le signale dans le salon logs
+- 💬 Les salons de guilde sont en minuscules (`les-invaders`) ; ceux déjà créés avec des majuscules sont renommés
+- 🏰 Chaque guilde a 30 places : le texte du post n'est plus lu pour les compter
+- 🗑️ Staff : quand le post d'une guilde est supprimé, le message dans le salon logs a un bouton pour supprimer son rôle et son salon (avec confirmation)
+- ⚙️ Staff : dans `/config`, les réglages s'appellent maintenant « Demandes », « Guildes », « Commandes » et « Logs »
+
 ## [1.11.0] - Transferts entre guildes
 - 🔁 **Changer de guilde** : un membre déjà dans une guilde de l'alliance clique sur « Demander à rejoindre » et choisit la guilde visée, avec une raison
 - 🤝 Un ticket privé s'ouvre avec les chefs et officiers des deux guildes : il faut l'accord de la guilde de départ **et** de la guilde d'arrivée (ou d'un admin du recrutement), puis le bot change les rôles de guilde et prévient le joueur en MP

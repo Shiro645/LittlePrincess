@@ -179,8 +179,22 @@ async def live_ticket(bot, ticket_id: int):
 
 
 async def close_thread(channel) -> None:
-    if isinstance(channel, discord.Thread):
-        try:
-            await channel.edit(archived=True, locked=True)
-        except discord.HTTPException as exc:
-            log.warning("Cannot close ticket thread %s: %s", channel.id, exc)
+    """Close a ticket: archived and locked. Without « Gérer les fils », the bot can still archive the threads it
+    opened (then a player who writes there reopens it)."""
+    if not isinstance(channel, discord.Thread):
+        return
+    try:
+        await channel.edit(archived=True, locked=True, reason="Ticket traité")
+        return
+    except discord.Forbidden:
+        pass                                  # cannot lock: archive only
+    except discord.HTTPException as exc:
+        log.warning("Cannot close ticket %s: %s", channel.mention, exc)
+        return
+    try:
+        await channel.edit(archived=True, reason="Ticket traité")
+    except discord.HTTPException as exc:
+        log.warning("Cannot close ticket %s: %s", channel.mention, exc)
+        return
+    log.warning("Ticket %s archived but not locked: give the bot « Gérer les fils » in #%s",
+                channel.mention, getattr(channel.parent, "name", "?"))

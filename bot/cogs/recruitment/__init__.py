@@ -3,7 +3,7 @@
 Flow:
 1. #demande-de-guilde: a panel shows the guilds read from the guild forum (one post per guild: title, body, tags),
    with "<" / ">" to browse them (each player browses a private copy) and "Demander à rejoindre", which opens the
-   form (in-game name, level, power, availability, wanted guild picked in a menu).            -> panel.py, form.py
+   form (in-game name, guardian level, raid damage, guild style and wanted guild in menus). -> panel.py, form.py
 2. Sending the form gives the Pending role and opens a private thread in #tickets-de-demande with the player's
    card, mentioning the admins.                                                                       -> form.py
 3. In the ticket: "Envoyer vers : [guilde]" (DM with the exact guild name; the leaders and officers of that guild

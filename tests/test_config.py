@@ -61,6 +61,19 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(cfg.gacha.cost_single, 100)
         self.assertEqual(cfg.gacha.cost_ten, 2700)
 
+    def test_old_default_texts_are_updated(self):
+        from bot.config import OLD_DEFAULTS
+        tmp = Path(tempfile.mkdtemp())
+        user = tmp / "config.json"
+        old = OLD_DEFAULTS[("recruitment", "messages", "request_panel")][0]
+        user.write_text(json.dumps({"recruitment": {"messages": {"request_panel": old, "refused": "Non."}}}),
+                        encoding="utf-8")
+        cfg = load_config(DEFAULT_CONFIG, user)
+        self.assertIn("niveau de gardien", cfg.recruitment.messages.request_panel)       # old default: new text
+        self.assertEqual(cfg.recruitment.messages.refused, "Non.")
+        user.write_text(json.dumps({"recruitment": {"messages": {"request_panel": "Mon texte"}}}), encoding="utf-8")
+        self.assertEqual(load_config(DEFAULT_CONFIG, user).recruitment.messages.request_panel, "Mon texte")
+
     def test_yaml_migration(self):
         try:
             import yaml

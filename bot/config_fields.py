@@ -137,15 +137,15 @@ FIELDS: list[Field] = [
 
     _channel("announcements", "Annonces des nouveautés", "Le bot y annonce les nouveautés après chaque mise à jour."),
     _channel("admin", "Alertes du staff", "Nouvelle version disponible et problèmes de configuration. Reçoit aussi "
-             "les logs tant que le « Salon logs » n'est pas choisi."),
-    _channel("logs", "Salon logs", "Erreurs du bot avec leur cause, rôles donnés ou retirés, tickets de recrutement, "
+             "les logs tant que le salon « Logs » n'est pas choisi."),
+    _channel("logs", "Logs", "Erreurs du bot avec leur cause, rôles donnés ou retirés, tickets de recrutement, "
              "changements de /config et actions du staff. Vide = dans « Alertes du staff »."),
     _channel("level_up", "Montées de niveau", "« X passe niveau Y ». Vide = dans le salon où le membre a parlé."),
     _channel("achievements", "Succès débloqués", "Annonce des succès. Vide = dans le salon de l'action."),
     _channel("boss", "Boss du samedi", "Salon où le boss apparaît et où se joue le raid."),
     _channel("wordle", "Victoires du wordle", "Annonce de ceux qui trouvent le héros du jour. Vide = dans le salon de la commande."),
-    _f("channels.allowed", "channels", "Salons autorisés pour les commandes", "channels",
-       "Les commandes ne marchent que dans ces salons. Vide = partout. Le staff peut tout utiliser partout.", min=None),
+    _f("channels.allowed", "channels", "Commandes", "channels",
+       "Salons où les commandes du bot marchent. Vide = partout. Le staff peut tout utiliser partout.", min=None),
     _f("channels.xp_excluded", "channels", "Salons sans XP", "channels",
        "Les messages écrits dans ces salons ne rapportent pas d'XP.", min=None),
 
@@ -354,14 +354,14 @@ FIELDS: list[Field] = [
     # -- Alliance -------------------------------------------------------------------
     _f("recruitment.enabled", "recruitment", "Recrutement activé", "bool",
        "Non = le bouton « Demander à rejoindre » ne répond plus.", min=None),
-    _f("recruitment.channels.request", "recruitment", "Salon des demandes", "channel",
+    _f("recruitment.channels.request", "recruitment", "Demandes", "channel",
        "Le bouton « Demander à rejoindre », qui ouvre le formulaire, y est posté (`/recrutement installer`).",
        min=None),
     _f("recruitment.channels.tickets", "recruitment", "Salon des tickets", "channel",
        "Chaque demande y ouvre un fil privé pour le staff. Le bot doit pouvoir y créer des fils privés.", min=None),
-    _f("recruitment.channels.forum", "recruitment", "Forum des guildes", "channel",
-       "La liste des guildes : un post par guilde. Titre = nom exact de la guilde en jeu, texte = présentation, "
-       "tags = style, « Places : 30 » dans le texte = nombre de places (30 sinon). Le bot crée le rôle de la guilde "
+    _f("recruitment.channels.forum", "recruitment", "Guildes", "channel",
+       "Le forum des guildes : un post par guilde. Titre = nom exact de la guilde en jeu, texte = présentation, "
+       "tags = style ; chaque guilde a 30 places. Le bot crée le rôle de la guilde "
        "(ou reprend le rôle du même nom) et le donne à l'auteur du post. Les posts épinglés ne sont pas des guildes. "
        "Réserve la création de posts au staff et aux chefs. Il faut activer *Message Content Intent* dans le "
        "Developer Portal pour que le bot lise le texte.", min=None, item="forum"),

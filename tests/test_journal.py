@@ -168,7 +168,7 @@ class JournalTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("#demande-de-guilde", logs.output[0])
         text = staff.followup.send.await_args.args[0]
         self.assertIn("il manque une permission au bot", text)
-        self.assertIn("Salon logs", text)
+        self.assertIn("« Logs »", text)
 
         # A player: no technical detail
         self.text_channel(20)

@@ -4,8 +4,9 @@ Each guild post is linked to a Discord role and a text channel (table guild_post
 same name if one exists (or the role of a guild of the former /config list), else the bot creates it, and gives it
 to the author of the post. With a guild category set, the guild also gets a text channel there (the one of the same
 name, else a new private one: the guild, the recruitment admins and the staff see it; leaders and officers manage
-its messages). Renaming the post renames the role and the channel. When a post is deleted, the guild is no longer
-offered but its role and channel are kept.
+its messages; its name is in lowercase). Renaming the post renames the role and the channel. When a post is deleted,
+the guild is no longer offered; its role and channel are kept, with a button in the logs channel to delete them
+(purge.py).
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from .._common import bot_of, staff_only
 from .common import (OPEN_STATUSES, alliance_guilds, can_manage, change_roles, guild_by_role, rcfg, role_ids,
                      role_of)
 from .panel import PANEL_KEY, CardNav, RequestView, WelcomeView, panel_content
+from .purge import PurgeButton, purge_view
 from .tickets import SendSelect, TicketButton, remind_waitlist, status_text
 from .transfer import TransferButton, transfer_now
 
@@ -87,11 +89,11 @@ class Recruitment(commands.Cog):
     async def cog_load(self) -> None:
         self.bot.add_view(RequestView())
         self.bot.add_view(WelcomeView())
-        self.bot.add_dynamic_items(SendSelect, TicketButton, TransferButton, CardNav)
+        self.bot.add_dynamic_items(SendSelect, TicketButton, TransferButton, CardNav, PurgeButton)
         await self.load_guilds()          # the guilds saved last time, until the forum is read
 
     async def cog_unload(self) -> None:
-        self.bot.remove_dynamic_items(SendSelect, TicketButton, TransferButton, CardNav)
+        self.bot.remove_dynamic_items(SendSelect, TicketButton, TransferButton, CardNav, PurgeButton)
         self.waitlist_loop.cancel()
         if self._pending is not None:
             self._pending.cancel()
@@ -115,7 +117,7 @@ class Recruitment(commands.Cog):
 
     async def load_guilds(self) -> None:
         rows = await self.bot.db.fetchall("SELECT * FROM guild_posts")
-        links = [GuildCard(r["name"], r["role_id"], r["capacity"], post_id=r["post_id"]) for r in rows]
+        links = [GuildCard(r["name"], r["role_id"], post_id=r["post_id"]) for r in rows]
         self.guilds = make_cards(links, self.posts)
 
     async def read_forum(self) -> Optional[discord.ForumChannel]:
@@ -126,7 +128,7 @@ class Recruitment(commands.Cog):
             return None
         forum = self.bot.get_channel(forum_id)
         if not isinstance(forum, discord.ForumChannel):
-            self.forum_problem = "Le forum des guildes configuré est introuvable (ou ce n'est pas un forum)"
+            self.forum_problem = "Le forum « Guildes » configuré est introuvable (ou ce n'est pas un forum)"
             return None
         threads = {thread.id: thread for thread in forum.threads}
         self.complete = True
@@ -167,17 +169,16 @@ class Recruitment(commands.Cog):
             if role is not None:
                 if old_name != post.name:
                     await self.rename_role(role, old_name, post.name)
-                if (link["name"], link["capacity"]) != (post.name, post.capacity):
-                    await db.execute("UPDATE guild_posts SET name = ?, capacity = ? WHERE post_id = ?",
-                                     (post.name, post.capacity, post.id))
+                if link["name"] != post.name:
+                    await db.execute("UPDATE guild_posts SET name = ? WHERE post_id = ?", (post.name, post.id))
             else:
                 role, created = await self.role_for(server, post.name, taken)
                 if role is None:
                     continue
                 taken.add(role.id)
-                await db.execute("INSERT INTO guild_posts (post_id, role_id, name, capacity) VALUES (?, ?, ?, ?) "
-                                 "ON CONFLICT(post_id) DO UPDATE SET role_id = excluded.role_id, name = excluded.name, "
-                                 "capacity = excluded.capacity", (post.id, role.id, post.name, post.capacity))
+                await db.execute("INSERT INTO guild_posts (post_id, role_id, name) VALUES (?, ?, ?) "
+                                 "ON CONFLICT(post_id) DO UPDATE SET role_id = excluded.role_id, name = excluded.name",
+                                 (post.id, role.id, post.name))
                 await self.bot.log_event(f"🏰 Nouvelle guilde **{post.name}** (<#{post.id}>) : rôle {role.mention} "
                                          + ("créé." if created else "existant repris."))
                 await self.give_author(server, post, role)
@@ -188,10 +189,21 @@ class Recruitment(commands.Cog):
             for post_id, link in links.items():
                 if post_id not in kept:
                     await db.execute("DELETE FROM guild_posts WHERE post_id = ?", (post_id,))
-                    channel = f" et son salon <#{link['channel_id']}> sont gardés" if link["channel_id"] else " est gardé"
-                    await self.bot.log_event(f"🗑️ Le post de la guilde **{link['name']}** n'existe plus : elle n'est "
-                                             f"plus proposée. Son rôle <@&{link['role_id']}>{channel}.")
+                    await self.notify_deleted(server, link)
         await self.load_guilds()
+
+    async def notify_deleted(self, server: discord.Guild, link) -> None:
+        """In the logs: the guild is no longer offered, with a button to delete its role and channel."""
+        role = role_of(server, link["role_id"])
+        channel = server.get_channel(int(link["channel_id"])) if link["channel_id"] else None
+        text = f"🗑️ Le post de la guilde **{link['name']}** n'existe plus : elle n'est plus proposée."
+        if role is None and channel is None:
+            await self.bot.log_event(text)
+            return
+        kept = " et ".join(([f"son rôle {role.mention}"] if role else []) + ([f"son salon {channel.mention}"] if channel else []))
+        verb, them = ("sont gardés", "les") if role and channel else ("est gardé", "le")
+        await self.bot.log_event(f"{text} {kept[0].upper()}{kept[1:]} {verb} : le bouton ci-dessous {them} supprime.",
+                                 view=purge_view(role.id if role else 0, channel.id if channel else 0))
 
     async def role_for(self, server: discord.Guild, name: str, taken: set[int]) -> tuple[Optional[discord.Role], bool]:
         """The role of a new guild: the role of the same name, else a new role. Returns (role, created)."""
@@ -252,29 +264,41 @@ class Recruitment(commands.Cog):
 
     async def sync_channel(self, server: discord.Guild, category: discord.CategoryChannel, post: ForumPost,
                            role: discord.Role, channel_id: Optional[int], old_name: str) -> None:
-        """The text channel of a guild: renamed with the post, else found by name or created in the category."""
+        """The text channel of a guild, in lowercase: renamed with the post, else found by name or created in the
+        category. A name the staff chose by hand is kept until the post is renamed."""
+        name = channel_name(post.name)
         channel = server.get_channel(int(channel_id)) if channel_id else None
         if isinstance(channel, discord.TextChannel):
-            if old_name != post.name and channel.name != channel_name(post.name):
-                try:
-                    await channel.edit(name=post.name, reason=f"Post de guilde renommé : {old_name} → {post.name}")
-                except discord.HTTPException as exc:
-                    log.warning("Cannot rename the channel of guild %s: %s", post.name, exc)
+            if old_name != post.name:
+                await self.rename_channel(channel, name, f"Post de guilde renommé : {old_name} → {post.name}")
+            elif channel.name.lower() == name:
+                await self.rename_channel(channel, name, "Salon de guilde en minuscules")
             return
-        channel = discord.utils.get(category.text_channels, name=channel_name(post.name))
+        channel = next((c for c in category.text_channels if c.name.lower() == name), None)
         created = channel is None
         if created:
             try:
-                channel = await server.create_text_channel(post.name, category=category,
+                channel = await server.create_text_channel(name, category=category,
                                                            overwrites=self.channel_overwrites(server, role),
                                                            reason=f"Salon de la guilde {post.name}")
             except discord.HTTPException as exc:
                 self.problems.append(f"« {post.name} » : salon impossible à créer ({describe_error(exc)}).")
                 log.warning("Cannot create the channel of guild %s: %s", post.name, exc)
                 return
+        else:
+            await self.rename_channel(channel, name, "Salon de guilde en minuscules")
         await self.bot.db.execute("UPDATE guild_posts SET channel_id = ? WHERE post_id = ?", (channel.id, post.id))
         await self.bot.log_event(f"💬 Salon {channel.mention} " + ("créé" if created else "existant repris")
                                  + f" pour la guilde **{post.name}**.")
+
+    @staticmethod
+    async def rename_channel(channel: discord.TextChannel, name: str, reason: str) -> None:
+        if channel.name == name:
+            return
+        try:
+            await channel.edit(name=name, reason=reason)
+        except discord.HTTPException as exc:
+            log.warning("Cannot rename the channel %s to %s: %s", channel.id, name, exc)
 
     async def rename_role(self, role: discord.Role, old: str, new: str) -> None:
         if role.name == new:
@@ -382,7 +406,7 @@ class Recruitment(commands.Cog):
     async def installer(self, interaction: discord.Interaction) -> None:
         bot = bot_of(interaction)
         cfg = rcfg(bot)
-        missing = [label for key, label in (("request", "salon des demandes"), ("tickets", "salon des tickets"))
+        missing = [label for key, label in (("request", "salon « Demandes »"), ("tickets", "salon des tickets"))
                    if not cfg.channels.get(key)]
         if not cfg.roles.pending:
             missing.append("rôle « En attente »")
@@ -390,7 +414,7 @@ class Recruitment(commands.Cog):
             raise GameError("À régler d'abord dans `/config` → 🏰 Alliance : " + ", ".join(missing) + ".")
         channel = bot.get_channel(int(cfg.channels.request))
         if not isinstance(channel, (discord.TextChannel, discord.Thread)):
-            raise GameError("Le salon des demandes configuré est introuvable.")
+            raise GameError("Le salon « Demandes » configuré est introuvable.")
         me = channel.guild.me
         lacking = missing_permissions(channel, me, ("view_channel", "send_messages", "embed_links"))
         if lacking:
@@ -405,7 +429,7 @@ class Recruitment(commands.Cog):
                  "seul à chaque post du forum."]
         notes += setup_warnings(bot, channel.guild)
         if not self.forum_id():
-            notes.append("⚠️ Choisis le « Forum des guildes » dans `/config` → 🏰 Alliance : chaque post y devient une "
+            notes.append("⚠️ Choisis le forum « Guildes » dans `/config` → 🏰 Alliance : chaque post y devient une "
                          "guilde, avec son rôle créé par le bot.")
         elif self.forum_problem:
             notes.append(f"⚠️ {self.forum_problem}.")

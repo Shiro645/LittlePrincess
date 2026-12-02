@@ -21,8 +21,10 @@ log = logging.getLogger(__name__)
 
 STATUS_COLOR = {"open": 0x5865F2, "oriented": 0xFEE75C, "waiting": 0xEB9F45, "accepted": 0x57F287, "refused": 0xED4245}
 
-ANSWERS = (("ign", "Pseudo en jeu"), ("level", "Niveau du compte"), ("power", "Puissance"),
-           ("availability", "Disponibilités"), ("wanted", "Guilde souhaitée"))
+ANSWERS = (("ign", "Pseudo en jeu"), ("level", "Niveau de gardien"), ("raid", "Dégâts RAID (~ par attaque)"),
+           ("style", "Style de guilde"), ("wanted", "Guilde souhaitée"))
+OLD_ANSWERS = (("power", "Puissance"), ("availability", "Disponibilités"))     # tickets sent before v1.12.0
+SHORT_ANSWERS = ("ign", "level", "raid", "style", "power")
 
 
 def status_text(bot, ticket) -> str:
@@ -52,9 +54,10 @@ def ticket_embed(bot, ticket, member: Optional[discord.Member]) -> discord.Embed
         e.set_author(name=f"{member.display_name} (@{member.name})", icon_url=member.display_avatar.url)
         e.set_thumbnail(url=member.display_avatar.url)
     e.description = f"Joueur : <@{ticket['user_id']}>"
-    for key, label in ANSWERS:
+    shown = ANSWERS + tuple(item for item in OLD_ANSWERS if item[0] in answers)
+    for key, label in shown:
         value = (answers.get(key) or "").strip() or "—"
-        e.add_field(name=label, value=value[:1024], inline=key in ("ign", "level", "power"))
+        e.add_field(name=label, value=value[:1024], inline=key in SHORT_ANSWERS)
     if member:
         roles = [r.mention for r in reversed(member.roles) if not r.is_default()]
         e.add_field(name="Rôles", value=" ".join(roles)[:1024] or "*aucun*", inline=False)
