@@ -55,15 +55,14 @@ async def missions_embed(bot, user: discord.abc.User) -> tuple[discord.Embed, bo
 
 
 class ClaimView(BaseView):
+    not_yours = "Ce ne sont pas tes missions !"
+
     def __init__(self, owner_id: int):
         super().__init__(timeout=300)
-        self.owner_id = owner_id
+        self.owners = (owner_id,)
 
     @discord.ui.button(label="Tout récupérer", emoji="🎁", style=discord.ButtonStyle.success)
     async def claim(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        if interaction.user.id != self.owner_id:
-            await interaction.response.send_message("Ce ne sont pas tes missions !", ephemeral=True)
-            return
         bot = bot_of(interaction)
         total, claimed = await bot.progress.claim_missions(interaction.user.id)
         e, claimable = await missions_embed(bot, interaction.user)

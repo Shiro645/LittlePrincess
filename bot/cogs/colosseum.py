@@ -23,17 +23,14 @@ from ._common import bot_of
 
 
 class DuelView(BaseView):
+    not_yours = "Ce défi ne t'est pas destiné."
+
     def __init__(self, cog: "Colosseum", challenger: discord.Member, opponent: discord.Member, bet: int):
         super().__init__(timeout=float(cog.bot.cfg.colosseum.accept_timeout))
         self.cog, self.challenger, self.opponent, self.bet = cog, challenger, opponent, bet
+        self.owners = (opponent.id, challenger.id)
         self.message: Optional[discord.Message] = None
         self.done = False
-
-    async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id in (self.opponent.id, self.challenger.id):
-            return True
-        await interaction.response.send_message("Ce défi ne t'est pas destiné.", ephemeral=True)
-        return False
 
     def _finish(self) -> None:
         self.done = True

@@ -4,7 +4,7 @@ Modelled on Blocky's config editor. One ephemeral message is rebuilt for every
 screen: home (sections) -> section (categories) -> category (settings) -> setting
 card ("Maintenant / Par défaut / Autorisé") with the control that fits its kind.
 Every change goes through `apply()`: mutate a copy, validate, save (previous file
-copied to data/backups), reload, and log it in the staff channel.
+copied to data/backups), reload, and log it in the logs channel.
 """
 
 from __future__ import annotations
@@ -83,7 +83,7 @@ class ConfigEditor:
             title="⚙️ Configuration du bot",
             description=("Choisis une section, puis une catégorie, puis un réglage : tu verras à quoi il sert, sa "
                          "valeur et sa valeur par défaut.\nLes changements s'appliquent tout de suite, l'ancien "
-                         "config.json est sauvegardé et chaque modification est notée dans le salon staff."),
+                         "config.json est sauvegardé et chaque modification est notée dans le salon logs."),
             color=ui.color(self.bot.cfg))
         for label, categories in cf.SECTIONS.values():
             e.add_field(name=label, value=" · ".join(cf.CATEGORIES[c] for c in categories)[:1024], inline=False)
@@ -171,9 +171,12 @@ class ConfigEditor:
 # ---------------------------------------------------------------------------
 
 class ConfigView(BaseView):
+    not_yours = "Ce menu n'est pas le tien : tape `/config`."
+
     def __init__(self, editor: ConfigEditor, user_id: int, screen: Screen):
         super().__init__(timeout=600)
         self.editor, self.user_id, self.screen = editor, user_id, screen
+        self.owners = (user_id,)
         section = screen.section or (cf.SECTION_OF.get(screen.category) if screen.category else None)
         self.add_item(CategorySelect(section, screen.category) if section else SectionSelect())
         field = cf.FIELDS_BY_KEY.get(screen.field) if screen.field else None
@@ -229,12 +232,6 @@ class ConfigView(BaseView):
     @property
     def field(self) -> cf.Field:
         return cf.FIELDS_BY_KEY[self.screen.field]
-
-    async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id != self.user_id:
-            await interaction.response.send_message("Ce menu n'est pas le tien : tape `/config`.", ephemeral=True)
-            return False
-        return True
 
     async def show(self, interaction: discord.Interaction, screen: Screen, note: Optional[str] = None) -> None:
         """Replace the message with another screen."""

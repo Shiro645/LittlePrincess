@@ -41,7 +41,19 @@ async def show_error(interaction: discord.Interaction, error: BaseException) -> 
 
 
 class BaseView(discord.ui.View):
-    """A view whose errors are shown to the user (expected ones) or sent to the logs (the others)."""
+    """A view whose errors are shown to the user (expected ones) or sent to the logs (the others).
+
+    Set `owners` (user ids) to keep it for those users: the others get `not_yours`.
+    """
+
+    owners: tuple[int, ...] = ()
+    not_yours = "Ce menu ne t'appartient pas."
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if not self.owners or interaction.user.id in self.owners:
+            return True
+        await interaction.response.send_message(self.not_yours, ephemeral=True)
+        return False
 
     async def on_error(self, interaction: discord.Interaction, error: Exception, item: discord.ui.Item) -> None:
         await show_error(interaction, error)
@@ -57,7 +69,7 @@ class Paginator(BaseView):
         super().__init__(timeout=timeout)
         self.pages = pages
         self.index = 0
-        self.author_id = author_id
+        self.owners = (author_id,) if author_id else ()
         self.message: Optional[discord.Message] = None
         self._sync()
 
@@ -65,12 +77,6 @@ class Paginator(BaseView):
         self.previous.disabled = self.index == 0
         self.next.disabled = self.index >= len(self.pages) - 1
         self.counter.label = f"{self.index + 1}/{len(self.pages)}"
-
-    async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if self.author_id and interaction.user.id != self.author_id:
-            await interaction.response.send_message("Ce menu ne t'appartient pas.", ephemeral=True)
-            return False
-        return True
 
     @discord.ui.button(label="◀", style=discord.ButtonStyle.secondary)
     async def previous(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:

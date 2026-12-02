@@ -120,10 +120,13 @@ async def buy(bot, user_id: int, item: dict, quantity: int, hero=None) -> tuple[
 # ---------------------------------------------------------------------------
 
 class ShopView(BaseView):
+    not_yours = "Cette boutique n'est pas la tienne : tape `/boutique`."
+
     def __init__(self, bot, user_id: int, item_id: Optional[str] = None, quantity: int = 1,
                  hero_key: Optional[str] = None):
         super().__init__(timeout=600)
         self.bot, self.user_id = bot, user_id
+        self.owners = (user_id,)
         self.item_id, self.quantity, self.hero_key = item_id, quantity, hero_key
 
     @property
@@ -132,13 +135,6 @@ class ShopView(BaseView):
             return find_item(self.bot.cfg, self.item_id) if self.item_id else None
         except GameError:
             return None
-
-    async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id != self.user_id:
-            await interaction.response.send_message("Cette boutique n'est pas la tienne : tape `/boutique`.",
-                                                    ephemeral=True)
-            return False
-        return True
 
     async def on_error(self, interaction: discord.Interaction, error: Exception, item: discord.ui.Item) -> None:
         if isinstance(error, GameError):
