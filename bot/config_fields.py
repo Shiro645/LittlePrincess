@@ -395,6 +395,9 @@ FIELDS: list[Field] = [
     _f("recruitment.messages.refused", "recruitment_messages", "MP : refus", "longtext", min=None),
     _f("recruitment.messages.accepted", "recruitment_messages", "MP : bienvenue dans la guilde", "longtext",
        "Envoyé à la validation. {guild} = nom de la guilde.", min=None),
+    _f("recruitment.messages.transfer_accepted", "recruitment_messages", "MP : transfert validé", "longtext",
+       "Envoyé quand un transfert est validé. {guild} = nom de la guilde d'arrivée.", min=None),
+    _f("recruitment.messages.transfer_refused", "recruitment_messages", "MP : transfert refusé", "longtext", min=None),
 
 ]
 

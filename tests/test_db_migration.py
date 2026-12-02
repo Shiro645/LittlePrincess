@@ -33,7 +33,8 @@ class MigrationTest(unittest.TestCase):
 
         row, version = asyncio.run(run())
         self.assertEqual((row["user_id"], row["waiting_since"], row["reminded_at"]), (1, None, None))
-        self.assertEqual(version, 3)
+        self.assertEqual(version, 4)
+        self.assertEqual((row["kind"], row["from_role"]), ("join", None))  # old tickets are recruitments
 
     def test_guild_channel_column_added(self):
         path = Path(tempfile.mkdtemp()) / "v2.db"
@@ -64,7 +65,9 @@ class MigrationTest(unittest.TestCase):
             await db.close()
             return columns
 
-        self.assertEqual(asyncio.run(run())[-2:], ["waiting_since", "reminded_at"])
+        columns = asyncio.run(run())
+        for column in ("waiting_since", "reminded_at", "kind", "from_role", "from_ok_by", "to_ok_by"):
+            self.assertIn(column, columns)
 
 
 if __name__ == "__main__":

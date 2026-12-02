@@ -4,6 +4,11 @@
 written in French for the players. To release: bump __version__ in bot/__init__.py and add a
 section at the top of this file. -->
 
+## [1.11.0] - Transferts entre guildes
+- 🔁 **Changer de guilde** : un membre déjà dans une guilde de l'alliance clique sur « Demander à rejoindre » et choisit la guilde visée, avec une raison
+- 🤝 Un ticket privé s'ouvre avec les chefs et officiers des deux guildes : il faut l'accord de la guilde de départ **et** de la guilde d'arrivée (ou d'un admin du recrutement), puis le bot change les rôles de guilde et prévient le joueur en MP
+- 🛠️ Staff : `/recrutement transferer` déplace un membre directement ; les messages « transfert validé » et « transfert refusé » se règlent dans `/config` → ✉️ Recrutement : messages
+
 ## [1.10.0] - Un salon par guilde
 - 💬 **Chaque guilde a son salon** dans la catégorie choisie (`/config` → 🏰 Alliance → « Catégorie des salons de guilde ») : le bot le crée tout seul, ou reprend le salon du même nom
 - 🔒 Le salon est privé : seuls les membres de la guilde, les admins du recrutement et le staff le voient ; les chefs et officiers y gèrent les messages
