@@ -157,12 +157,18 @@ shop, achievements, channels, roles… It is created on first start and edited *
 
 Every change is **validated** (limits, rates summing to 100 %, valid timezone, complete bosses, unique ids…), then
 **applied immediately** without a restart. The previous file is copied to `data/backups/` (the 20 newest are kept)
-and the change is logged in the staff channel (`channels.admin`) with before / after / who. If the file is broken
+and the change is logged in the logs channel (`channels.logs`, see below) with before / after / who. If the file is broken
 by hand, the bot starts with default values and warns the staff. New options added by an update are merged in
 automatically; an old `config.yaml` (v1.0.0) is converted once.
 
 The settings catalog (French labels, explanations, kinds and limits) is `bot/config_fields.py`; a test checks that
 every value of `config.json` has a field or is hidden on purpose.
+
+**Logs channel** (`/config` → Salons → « Salon logs », `channels.logs`): the bot posts there every error with its
+cause in French and the end of the traceback, its own warnings, the roles it gives or removes, recruitment requests
+and decisions, `/config` changes and staff commands (mentions are shown without pinging anyone). Without it, all of
+this goes to the staff channel (`channels.admin`). The console keeps everything. When a command fails, a staff
+member sees the cause right away in the reply; players only see that the staff was warned.
 
 **Not editable from Discord**:
 
@@ -229,7 +235,8 @@ Slash commands are in French (they are what players type).
    Without a forum, every `/config` guild is shown without description.
 3. `/recrutement installer` posts the panel in the requests channel: the request text, the first guild (title,
    text, tags, members / places), **<** / **>** and **Demander à rejoindre**. It lists the posts and guilds that
-   do not match. The panel is redrawn by itself when a post is created, edited, retagged or deleted.
+   do not match, and the bot permissions that are missing (requests and tickets channels, forum, roles above the
+   bot's role). The panel is redrawn by itself when a post is created, edited, retagged or deleted.
    **<** / **>** open a copy only the player sees, so players browse without changing the panel for others.
 4. A player clicks **Demander à rejoindre** and fills the form (in-game name, level, power, availability,
    wanted guild picked in a menu, or « Aucune préférence »). Sending it gives *Pending*. The bot does not give *Recruit*: give it on arrival (Discord
@@ -266,6 +273,7 @@ NAS backup task). `config/` holds the configuration.
 
 | Problem | Fix |
 |---|---|
+| « 💥 Une erreur inattendue est survenue » | Pick a « Salon logs » in `/config` → Salons: the error and its cause are posted there. The console has it too. |
 | `PrivilegedIntentsRequired` in the logs | Enable **Server Members Intent** and click **Save Changes** (step 1.3). |
 | "restarting without Message Content Intent" in the logs | Enable **Message Content Intent** (step 1.3) and restart the bot, so it can read the guild forum posts. |
 | `invalid literal for int()` | `GUILD_ID` was not replaced with the server ID. |

@@ -369,7 +369,7 @@ def validate(cfg: dict) -> list[str]:
     guild_id = cfg.get("guild_id", 0)
     check(isinstance(guild_id, int) and not isinstance(guild_id, bool) and guild_id >= 0,
           "`guild_id` doit être l'ID du serveur Discord (nombre)")
-    for path in ("channels.announcements", "channels.admin", "channels.level_up", "channels.achievements",
+    for path in ("channels.announcements", "channels.admin", "channels.logs", "channels.level_up", "channels.achievements",
                  "channels.boss", "channels.wordle", "roles.boss_ping"):
         value = get(path, 0)
         check(isinstance(value, int) and not isinstance(value, bool) and value >= 0, f"`{path}` doit être un ID (nombre)")

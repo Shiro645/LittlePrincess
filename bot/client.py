@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import os
-import traceback
 from typing import Optional
 
 import discord
@@ -16,6 +15,7 @@ from .config import DATA_DIR, USER_CONFIG, ConfigError, load_config, validate, w
 from .db import Database
 from .emojis import sync_emojis
 from .gamedata import GameData
+from .journal import Journal, describe_error
 from .services.collection import Collection, GameError
 from .services.context import AppContext
 from .services.leveling import Leveling, XpResult
@@ -100,13 +100,7 @@ class Tree(app_commands.CommandTree):
         if isinstance(error, app_commands.CommandOnCooldown):
             await reply(interaction, f"⏳ Patiente encore {error.retry_after:.0f} s.", ephemeral=True)
             return
-        log.error("Error in /%s", interaction.command.qualified_name if interaction.command else "?",
-                  exc_info=original)
-        try:
-            await reply(interaction, "💥 Une erreur inattendue est survenue. Le staff peut consulter les logs.",
-                        ephemeral=True)
-        except discord.HTTPException:
-            pass
+        await interaction.client.report_unexpected(interaction, original)
 
 
 class LittlePrincess(commands.Bot):
@@ -123,6 +117,7 @@ class LittlePrincess(commands.Bot):
         self.progress = Progress(app)
         self.leveling = Leveling(app)
         self.version = __version__
+        self.journal = Journal(self)
         self._ready_once = False
         # Problems found in config.json at startup (reported to the staff)
         self.config_problems: list[str] = []
@@ -167,6 +162,7 @@ class LittlePrincess(commands.Bot):
     # -- startup ---------------------------------------------------------------
 
     async def setup_hook(self) -> None:
+        self.journal.start()
         for ext in EXTENSIONS:
             await self.load_extension(ext)
         await self.sync_commands()
@@ -202,11 +198,13 @@ class LittlePrincess(commands.Bot):
 
     async def on_ready(self) -> None:
         log.info("Logged in as %s (v%s)", self.user, self.version)
+        self.journal.wake()        # post what was logged while connecting
         if not self._ready_once:
             self._ready_once = True
             self.dispatch("first_ready")
 
     async def close(self) -> None:
+        self.journal.stop()
         await super().close()
         await self.db.close()
 
@@ -265,6 +263,32 @@ class LittlePrincess(commands.Bot):
     async def notify_staff(self, content: str) -> None:
         await self.safe_send(self.channel("admin"), content)
 
+    # -- logs channel ------------------------------------------------------------
+
+    def log_channel(self) -> Optional[discord.abc.Messageable]:
+        """The logs channel, else the staff channel."""
+        return self.channel("logs") or self.channel("admin")
+
+    async def log_event(self, content: Optional[str] = None, *, embed: Optional[discord.Embed] = None) -> None:
+        """Note an action in the logs channel (mentions are shown but nobody is pinged)."""
+        await self.safe_send(self.log_channel(), content, embed=embed, allowed_mentions=discord.AllowedMentions.none())
+
+    async def report_unexpected(self, interaction: discord.Interaction, error: BaseException) -> None:
+        """Log an unexpected error (console + logs channel) and tell the user; the staff sees the cause."""
+        log.error("Error in %s", describe_interaction(interaction), exc_info=error)
+        logs = self.log_channel()
+        if is_staff(self.cfg, interaction.user):
+            text = f"💥 Erreur inattendue : {describe_error(error)}."
+            text += (f"\nDétail dans {logs.mention}." if logs else
+                     "\nDétail dans la console du bot. Choisis un « Salon logs » dans `/config` → Salons pour le voir "
+                     "sur Discord.")
+        else:
+            text = "💥 Une erreur inattendue est survenue. " + ("Le staff a été prévenu." if logs else "Préviens le staff.")
+        try:
+            await reply(interaction, text[:2000], ephemeral=True)
+        except discord.HTTPException:
+            pass
+
     async def display_name(self, user_id: int) -> str:
         guild = self.guild
         member = guild.get_member(user_id) if guild else None
@@ -274,14 +298,20 @@ class LittlePrincess(commands.Bot):
         return user.display_name if user else f"<{user_id}>"
 
 
+def describe_interaction(interaction: discord.Interaction) -> str:
+    """What the user did and where, for the logs: "/recrutement installer (by Shiro, in #demande-de-guilde)"."""
+    if interaction.command is not None:
+        what = f"/{interaction.command.qualified_name}"
+    else:
+        what = f"component {(interaction.data or {}).get('custom_id', '?')}"
+    name = getattr(interaction.channel, "name", None)
+    return f"{what} (by {interaction.user}, in {f'#{name}' if name else interaction.channel_id})"
+
+
 def setup_logging() -> None:
     level = os.getenv("LOG_LEVEL", "INFO").upper()
     logging.basicConfig(level=level, format="%(asctime)s %(levelname)-7s %(name)s: %(message)s")
     logging.getLogger("discord.http").setLevel(logging.WARNING)
 
 
-def format_exception(exc: BaseException) -> str:
-    return "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))[-1500:]
-
-
-__all__ = ["LittlePrincess", "reply", "is_staff", "ui", "setup_logging", "format_exception"]
+__all__ = ["LittlePrincess", "reply", "is_staff", "ui", "setup_logging", "describe_interaction"]

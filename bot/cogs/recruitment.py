@@ -27,6 +27,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from ..journal import missing_permissions
 from ..services.collection import GameError
 from ..services.guild_forum import ForumPost, ForumScan, GuildCard, build_cards, capacity_of, norm
 from ..ui import format as ui
@@ -120,21 +121,39 @@ async def send_dm(member: discord.abc.User, text: str) -> bool:
         return False
 
 
-async def change_roles(member: discord.Member, add: list, remove: list, reason: str) -> Optional[str]:
-    """Add/remove roles; returns an error text instead of raising."""
+async def change_roles(bot, member: discord.Member, add: list, remove: list, reason: str) -> Optional[str]:
+    """Add/remove roles and note it in the logs channel; returns an error text instead of raising."""
     add = [r for r in add if r and r not in member.roles]
     remove = [r for r in remove if r and r in member.roles]
+    if not add and not remove:
+        return None
+    error = None
     try:
         if add:
             await member.add_roles(*add, reason=reason)
         if remove:
             await member.remove_roles(*remove, reason=reason)
     except discord.Forbidden:
-        return ("le bot ne peut pas changer ces rôles : il lui faut la permission *Gérer les rôles* et son rôle "
-                "doit être au-dessus des rôles à donner")
+        error = ("le bot ne peut pas changer ces rôles : il lui faut la permission *Gérer les rôles* et son rôle "
+                 "doit être au-dessus des rôles à donner")
     except discord.HTTPException as exc:
-        return f"changement de rôles impossible ({exc})"
-    return None
+        error = f"changement de rôles impossible ({exc})"
+    await bot.log_event(roles_log(member, add, remove, reason, error))
+    return error
+
+
+def roles_log(member: discord.abc.User, add: list, remove: list, reason: str, error: Optional[str] = None) -> str:
+    """"🎭 @pseudo a reçu le rôle @En attente (Recrutement : demande envoyée)"."""
+    def names(roles):
+        return ", ".join(r.mention for r in roles)
+    if error:
+        return f"⚠️ Rôles de {member.mention} non modifiés ({reason}) : {error}."
+    changes = []
+    if add:
+        changes.append(f"reçu {'le rôle' if len(add) == 1 else 'les rôles'} {names(add)}")
+    if remove:
+        changes.append(f"perdu {'le rôle' if len(remove) == 1 else 'les rôles'} {names(remove)}")
+    return f"🎭 {member.mention} a {' et '.join(changes)} ({reason})"
 
 
 async def open_ticket(bot, user_id: int):
@@ -206,17 +225,15 @@ async def refresh_ticket(bot, ticket_id: int, interaction: discord.Interaction, 
 
 
 async def report(interaction: discord.Interaction, error: Exception) -> None:
-    """Show a GameError to the user; log anything else."""
-    if isinstance(error, GameError):
-        text = f"❌ {error}"
-    else:
-        log.error("Recruitment error", exc_info=error)
-        text = "💥 Erreur inattendue (voir les logs du bot)."
+    """Show a GameError to the user; anything else goes to the logs."""
+    if not isinstance(error, GameError):
+        await interaction.client.report_unexpected(interaction, error)
+        return
     try:
         if interaction.response.is_done():
-            await interaction.followup.send(text[:2000], ephemeral=True)
+            await interaction.followup.send(f"❌ {error}"[:2000], ephemeral=True)
         else:
-            await interaction.response.send_message(text[:2000], ephemeral=True)
+            await interaction.response.send_message(f"❌ {error}"[:2000], ephemeral=True)
     except discord.HTTPException:
         pass
 
@@ -396,9 +413,7 @@ class RequestModal(discord.ui.Modal, title="Demande pour rejoindre une guilde"):
         answers = {"ign": self.ign.value.strip(), "level": self.level.value.strip(), "power": self.power.value.strip(),
                    "availability": self.availability.value.strip(), "wanted": self.wanted_guild()}
         if isinstance(member, discord.Member):
-            error = await change_roles(member, [role_of(server, cfg.roles.pending)], [], "Recrutement : demande envoyée")
-            if error:
-                log.warning("Recruitment: %s", error)
+            await change_roles(bot, member, [role_of(server, cfg.roles.pending)], [], "Recrutement : demande envoyée")
         ticket_id = await bot.db.insert("INSERT INTO recruit_tickets (user_id, answers) VALUES (?, ?)",
                                         (member.id, json.dumps(answers, ensure_ascii=False)))
         try:
@@ -430,6 +445,9 @@ class RequestModal(discord.ui.Modal, title="Demande pour rejoindre une guilde"):
                 pass
         await bot.db.execute("UPDATE recruit_tickets SET thread_id = ?, message_id = ? WHERE id = ?",
                              (thread.id, message.id, ticket_id))
+        wanted = f" (souhaite : {answers['wanted']})" if answers["wanted"] else ""
+        await bot.log_event(f"📨 {member.mention} a envoyé une demande de recrutement{wanted} : ticket n°{ticket_id}, "
+                            f"{thread.mention}.")
         await interaction.followup.send("✅ Demande envoyée ! Un admin va l'étudier et te répondra en **message "
                                         "privé** : garde tes MP ouverts pour ce serveur.", ephemeral=True)
 
@@ -479,6 +497,8 @@ class SendSelect(discord.ui.DynamicItem[discord.ui.Select], template=r"lp:rec:se
         note = (f"➡️ {interaction.user.mention} oriente le joueur vers **{guild['name']}**. "
                 + ("MP envoyé." if sent else "⚠️ MP impossible (messages privés fermés) : préviens-le autrement."))
         await refresh_ticket(bot, self.ticket_id, interaction, note)
+        await log_decision(bot, self.ticket_id, interaction,
+                           f"oriente <@{ticket['user_id']}> vers **{guild['name']}**", sent)
 
 
 class TicketButton(discord.ui.DynamicItem[discord.ui.Button], template=r"lp:rec:(?P<action>wait|refuse|accept):(?P<tid>\d+)"):
@@ -517,6 +537,8 @@ class TicketButton(discord.ui.DynamicItem[discord.ui.Button], template=r"lp:rec:
         await refresh_ticket(bot, self.ticket_id, interaction,
                              f"⏳ {interaction.user.mention} met le joueur en liste d'attente. "
                              + ("MP envoyé." if sent else "⚠️ MP impossible (messages privés fermés)."))
+        await log_decision(bot, self.ticket_id, interaction,
+                           f"met <@{ticket['user_id']}> en liste d'attente", sent)
 
     async def refuse(self, interaction: discord.Interaction) -> None:
         bot = bot_of(interaction)
@@ -527,16 +549,20 @@ class TicketButton(discord.ui.DynamicItem[discord.ui.Button], template=r"lp:rec:
         member = interaction.guild.get_member(ticket["user_id"]) if interaction.guild else None
         problems = []
         if member:
-            error = await change_roles(member, [], [role_of(interaction.guild, cfg.roles.pending)], "Recrutement : refusé")
+            error = await change_roles(bot, member, [], [role_of(interaction.guild, cfg.roles.pending)],
+                                       "Recrutement : refusé")
             if error:
                 problems.append(error)
         user = member or await fetch_user(bot, ticket["user_id"])
-        if user is None or not await send_dm(user, cfg.messages.refused):
+        sent = user is not None and await send_dm(user, cfg.messages.refused)
+        if not sent:
             problems.append("MP impossible (messages privés fermés)")
         note = f"✖️ {interaction.user.mention} refuse la demande. Ticket fermé."
         if problems:
             note += "\n⚠️ " + " · ".join(problems)
         await refresh_ticket(bot, self.ticket_id, interaction, note)
+        await log_decision(bot, self.ticket_id, interaction,
+                           f"refuse <@{ticket['user_id']}>", sent)
         await close_thread(interaction.channel)
 
     async def accept(self, interaction: discord.Interaction) -> None:
@@ -554,7 +580,7 @@ class TicketButton(discord.ui.DynamicItem[discord.ui.Button], template=r"lp:rec:
         if member is None:
             raise GameError("Ce joueur n'est plus sur le serveur.")
         error = await change_roles(
-            member, [role_of(server, cfg.roles.member), role_of(server, guild["role"])],
+            bot, member, [role_of(server, cfg.roles.member), role_of(server, guild["role"])],
             [role_of(server, cfg.roles.pending), role_of(server, cfg.roles.recruit)],
             f"Recrutement : validé dans {guild['name']}")
         if error:
@@ -566,7 +592,43 @@ class TicketButton(discord.ui.DynamicItem[discord.ui.Button], template=r"lp:rec:
                 + (", MP de bienvenue envoyé." if sent else ". ⚠️ MP impossible (messages privés fermés).")
                 + " Ticket fermé.")
         await refresh_ticket(bot, self.ticket_id, interaction, note)
+        await log_decision(bot, self.ticket_id, interaction,
+                           f"valide {member.mention} dans **{guild['name']}**", sent)
         await close_thread(interaction.channel)
+
+
+def setup_warnings(bot, server: discord.Guild) -> list[str]:
+    """What the bot cannot do yet for the recruitment (permissions), checked by /recrutement installer."""
+    cfg = rcfg(bot)
+    me = server.me
+    notes = []
+    tickets = bot.get_channel(int(cfg.channels.tickets or 0))
+    lacking = missing_permissions(tickets, me, ("view_channel", "create_private_threads", "send_messages_in_threads",
+                                                "manage_threads"))
+    if lacking:
+        notes.append(f"⚠️ Dans {tickets.mention}, il manque au bot : {', '.join(lacking)} (sinon pas de ticket, "
+                     "ou tickets impossibles à fermer).")
+    forum = bot.get_channel(int(cfg.channels.get("forum") or 0))
+    lacking = missing_permissions(forum, me, ("view_channel", "read_message_history"))
+    if lacking:
+        notes.append(f"⚠️ Dans {forum.mention}, il manque au bot : {', '.join(lacking)} (sinon pas de description).")
+    if me is not None:
+        roles = [role_of(server, cfg.roles.get(key)) for key in ("pending", "recruit", "member")]
+        roles += [role_of(server, g["role"]) for g in alliance_guilds(bot)]
+        too_high = [r.mention for r in roles if r is not None and r >= me.top_role]
+        if not me.guild_permissions.manage_roles:
+            notes.append("⚠️ Le bot n'a pas la permission *Gérer les rôles* : il ne pourra donner aucun rôle.")
+        elif too_high:
+            notes.append("⚠️ Ces rôles sont au-dessus du rôle du bot, il ne pourra pas les donner : "
+                         + ", ".join(too_high) + ". Monte le rôle du bot dans Paramètres du serveur → Rôles.")
+    return notes
+
+
+async def log_decision(bot, ticket_id: int, interaction: discord.Interaction, action: str, dm_sent: bool) -> None:
+    """"🎫 Ticket n°3 (#fil) : @admin valide @joueur dans **Kanterbury**"."""
+    where = f" ({interaction.channel.mention})" if isinstance(interaction.channel, discord.Thread) else ""
+    dm = "" if dm_sent else " ⚠️ MP impossible (messages privés fermés)."
+    await bot.log_event(f"🎫 Ticket n°{ticket_id}{where} : {interaction.user.mention} {action}.{dm}")
 
 
 async def check_manager(interaction: discord.Interaction) -> bool:
@@ -745,13 +807,19 @@ class Recruitment(commands.Cog):
         channel = bot.get_channel(int(cfg.channels.request))
         if not isinstance(channel, (discord.TextChannel, discord.Thread)):
             raise GameError("Le salon des demandes configuré est introuvable.")
+        me = channel.guild.me
+        lacking = missing_permissions(channel, me, ("view_channel", "send_messages", "embed_links"))
+        if lacking:
+            raise GameError(f"Il manque au bot ces permissions dans {channel.mention} : " + ", ".join(lacking) + ".")
         await interaction.response.defer(ephemeral=True, thinking=True)
         async with self._lock:
             await self.read_forum()
         scan = self.scan()
         message = await channel.send(**panel_content(bot, channel.guild))
         await bot.db.set_meta(PANEL_KEY, f"{channel.id}:{message.id}")
+        await bot.log_event(f"🛠️ {interaction.user.mention} a posté le panneau de recrutement dans {channel.mention}.")
         notes = [f"✅ Panneau posté dans {channel.mention} ({len(scan.cards)} guilde(s))."]
+        notes += setup_warnings(bot, channel.guild)
         if not self.forum_id():
             notes.append("ℹ️ Pas de « Forum des guildes » dans `/config` → 🏰 Alliance : les guildes de `/config` "
                          "sont affichées sans description.")

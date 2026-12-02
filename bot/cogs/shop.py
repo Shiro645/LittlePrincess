@@ -140,12 +140,7 @@ class ShopView(discord.ui.View):
         if isinstance(error, GameError):
             await self.render(interaction, f"❌ {error}")
             return
-        log.error("Shop panel error", exc_info=error)
-        message = "💥 Erreur inattendue (voir les logs du bot)."
-        if interaction.response.is_done():
-            await interaction.followup.send(message, ephemeral=True)
-        else:
-            await interaction.response.send_message(message, ephemeral=True)
+        await interaction.client.report_unexpected(interaction, error)
 
     # -- screens ------------------------------------------------------------------
 

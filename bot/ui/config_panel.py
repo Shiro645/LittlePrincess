@@ -63,8 +63,7 @@ class ConfigEditor:
         embed.add_field(name="Avant", value=before[:1024] or "—", inline=True)
         embed.add_field(name="Après", value=after[:1024] or "—", inline=True)
         embed.add_field(name="Par", value=f"{user.mention} (`{user}`)", inline=False)
-        await self.bot.safe_send(self.bot.channel("admin"), embed=embed,
-                                 allowed_mentions=discord.AllowedMentions.none())
+        await self.bot.log_event(embed=embed)
         log.info("%s changed %s: %s -> %s", user, label, before, after)
         return f"✅ **{label}** : {before} → {after}"
 
@@ -264,13 +263,13 @@ def is_admin(user: discord.abc.User) -> bool:
 
 
 async def report(interaction: discord.Interaction, error: Exception) -> None:
-    message = f"❌ {error}" if isinstance(error, ConfigError) else "💥 Erreur inattendue (voir les logs du bot)."
     if not isinstance(error, ConfigError):
-        log.error("Config panel error", exc_info=error)
+        await interaction.client.report_unexpected(interaction, error)
+        return
     if interaction.response.is_done():
-        await interaction.followup.send(message[:2000], ephemeral=True)
+        await interaction.followup.send(f"❌ {error}"[:2000], ephemeral=True)
     else:
-        await interaction.response.send_message(message[:2000], ephemeral=True)
+        await interaction.response.send_message(f"❌ {error}"[:2000], ephemeral=True)
 
 
 def open_panel(editor: ConfigEditor, user_id: int) -> tuple[discord.Embed, ConfigView]:
