@@ -328,7 +328,7 @@
   "recruitment": {
     "enabled": true,
     "channels": {
-      "welcome": 0,
+      "request": 0,
       "tickets": 0
     },
     "roles": {
@@ -341,7 +341,7 @@
     },
     "guilds": [],
     "messages": {
-      "welcome_panel": "Bienvenue dans l'alliance ! Tu veux rejoindre une de nos guildes ? Clique sur le bouton ci-dessous et remplis le formulaire : pseudo en jeu, niveau, puissance, disponibilités et guilde souhaitée. Un admin étudiera ta demande et te répondra en MP.",
+      "request_panel": "Remplis ta demande avec le bouton ci-dessous : pseudo en jeu, niveau, puissance, disponibilités et guilde souhaitée. Un admin l'étudiera et te répondra en MP.",
       "oriented": "Bonne nouvelle ! Ta demande a été étudiée : tu es orienté vers la guilde **{guild}**.\nCherche-la en jeu avec ce nom exact et envoie ta demande d'adhésion. Un chef ou un officier la validera.",
       "waitlist": "Merci pour ta demande ! Toutes nos guildes sont pleines pour le moment : tu es sur liste d'attente. On te prévient dès qu'une place se libère.",
       "refused": "Merci pour ta demande. Malheureusement, nous ne pouvons pas l'accepter pour le moment.",

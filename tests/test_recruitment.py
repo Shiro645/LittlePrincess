@@ -148,8 +148,8 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         self.bot.cfg.recruitment.channels["tickets"] = 300
         self.bot.get_channel = lambda cid: tickets if cid == 300 else None
 
-        # The welcome button (and the old "Demander à rejoindre" panel) open the form at once, no role yet
-        for view in (WelcomeView(), RequestView()):
+        # "Demander à rejoindre" (and the old welcome button) open the form at once, no role yet
+        for view in (RequestView(), WelcomeView()):
             interaction = self.interaction(player, server)
             interaction.response.send_modal = AsyncMock()
             await view.children[0].callback(interaction)

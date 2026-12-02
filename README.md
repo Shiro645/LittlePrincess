@@ -219,10 +219,10 @@ Slash commands are in French (they are what players type).
 
 ## Alliance recruitment
 
-1. `/config` → 🏰 **Alliance**: pick the channels (welcome, tickets), the roles (Pending, Recruit, Member,
+1. `/config` → 🏰 **Alliance**: pick the channels (requests, tickets), the roles (Pending, Recruit, Member,
    recruitment admins, guild leaders and officers), then add each guild (its role, exact in-game name, places).
-2. `/recrutement installer` posts the button in the welcome channel.
-3. A player clicks **Je veux rejoindre une guilde** and fills the form (in-game name, level, power, availability,
+2. `/recrutement installer` posts the button in the requests channel.
+3. A player clicks **Demander à rejoindre** and fills the form (in-game name, level, power, availability,
    wanted guild). Sending it gives *Pending*. The bot does not give *Recruit*: give it on arrival (Discord
    onboarding, another bot) if you use it; the bot removes it at validation.
 4. A private thread opens in the tickets channel with the player's card and roles, mentioning the admins:

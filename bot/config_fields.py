@@ -351,9 +351,9 @@ FIELDS: list[Field] = [
 
     # -- Alliance -------------------------------------------------------------------
     _f("recruitment.enabled", "recruitment", "Recrutement activé", "bool",
-       "Non = le bouton « Je veux rejoindre une guilde » ne répond plus.", min=None),
-    _f("recruitment.channels.welcome", "recruitment", "Salon de bienvenue", "channel",
-       "Le bouton « Je veux rejoindre une guilde », qui ouvre le formulaire, y est posté (`/recrutement installer`).",
+       "Non = le bouton « Demander à rejoindre » ne répond plus.", min=None),
+    _f("recruitment.channels.request", "recruitment", "Salon des demandes", "channel",
+       "Le bouton « Demander à rejoindre », qui ouvre le formulaire, y est posté (`/recrutement installer`).",
        min=None),
     _f("recruitment.channels.tickets", "recruitment", "Salon des tickets", "channel",
        "Chaque demande y ouvre un fil privé pour le staff. Le bot doit pouvoir y créer des fils privés.", min=None),
@@ -370,8 +370,8 @@ FIELDS: list[Field] = [
     _f("recruitment.roles.officers", "recruitment", "Rôles d'officier", "roles",
        "Comme les chefs : valident les joueurs envoyés dans leur guilde.", min=None),
 
-    _f("recruitment.messages.welcome_panel", "recruitment_messages", "Texte du message de bienvenue", "longtext",
-       "Affiché au-dessus du bouton « Je veux rejoindre une guilde ».", min=None),
+    _f("recruitment.messages.request_panel", "recruitment_messages", "Texte du message de demande", "longtext",
+       "Affiché au-dessus du bouton « Demander à rejoindre ».", min=None),
     _f("recruitment.messages.oriented", "recruitment_messages", "MP : orientation", "longtext",
        "Envoyé quand un admin oriente le joueur. {guild} = nom exact de la guilde.", min=None),
     _f("recruitment.messages.waitlist", "recruitment_messages", "MP : liste d'attente", "longtext", min=None),
