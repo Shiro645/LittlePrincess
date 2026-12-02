@@ -6,7 +6,7 @@ import discord
 
 from ..game.combat import BattleResult, Fighter, fmt
 from . import format as ui
-from .views import Paginator
+from .views import BaseView, Paginator
 
 
 def fighter_line(f: Fighter) -> str:
@@ -23,7 +23,7 @@ def log_pages(cfg, result: BattleResult, title: str) -> list[discord.Embed]:
     return [ui.embed(cfg, f"📜 {title}", chunk) for chunk in ui.chunk_lines(lines, 3800)]
 
 
-class LogView(discord.ui.View):
+class LogView(BaseView):
     """'Voir le combat' button that opens the detailed log in an ephemeral message."""
 
     def __init__(self, cfg, result: BattleResult, title: str, timeout: float = 900):

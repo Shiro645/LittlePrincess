@@ -52,7 +52,7 @@ class BaseModal(discord.ui.Modal):
         await show_error(interaction, error)
 
 
-class Paginator(discord.ui.View):
+class Paginator(BaseView):
     def __init__(self, pages: list[discord.Embed], author_id: Optional[int] = None, timeout: float = 180):
         super().__init__(timeout=timeout)
         self.pages = pages

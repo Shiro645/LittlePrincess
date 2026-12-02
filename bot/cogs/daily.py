@@ -12,6 +12,7 @@ from .. import timeutil
 from ..services.collection import GameError
 from ..services.players import credit_sync, ensure_sync, format_rewards
 from ..ui import format as ui
+from ..ui.views import BaseView
 from ._common import bot_of
 
 
@@ -53,7 +54,7 @@ async def missions_embed(bot, user: discord.abc.User) -> tuple[discord.Embed, bo
     return e, claimable
 
 
-class ClaimView(discord.ui.View):
+class ClaimView(BaseView):
     def __init__(self, owner_id: int):
         super().__init__(timeout=300)
         self.owner_id = owner_id

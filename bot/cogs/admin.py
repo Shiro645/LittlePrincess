@@ -6,7 +6,7 @@ import asyncio
 import logging
 import os
 import time
-from datetime import datetime, timezone
+from datetime import timezone
 from typing import Optional
 
 import discord
@@ -14,16 +14,33 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from .. import updates
-from ..services.collection import GameError
-from ..services.players import CURRENCIES, LABELS, credit_sync, debit_sync, ensure_sync, format_rewards
 from ..game import stats
+from ..services.collection import GameError
 from ..services.leveling import add_xp_sync
+from ..services.players import CURRENCIES, LABELS, debit_sync, ensure_sync, format_rewards
 from ..ui import format as ui
 from ._common import bot_of, hero_autocomplete, resolve_hero, resolve_weapon, staff_only, weapon_autocomplete
 
 log = logging.getLogger(__name__)
 
 CURRENCY_CHOICES = [app_commands.Choice(name=f"{LABELS[c]}", value=c) for c in CURRENCIES]
+# Every table with per-player rows, wiped by /admin reset
+PLAYER_TABLES = ("players", "heroes", "weapons", "team", "stats", "missions", "achievements", "titles", "wordle",
+                 "shop_purchases", "dummy_scores")
+
+
+def set_owned(conn, cfg, table: str, key_column: str, user_id: int, key: str, rarity: int,
+              stars: Optional[int], level: Optional[int]) -> tuple[bool, int, int]:
+    """Give a hero or weapon, or change its stars / level. Returns (new, stars, level)."""
+    ensure_sync(conn, cfg, user_id)
+    row = conn.execute(f"SELECT stars, level FROM {table} WHERE user_id = ? AND {key_column} = ?",
+                       (user_id, key)).fetchone()
+    new_stars = stars or (row["stars"] if row else rarity)
+    new_level = min(level or (row["level"] if row else 1), stats.max_level(cfg, new_stars))
+    conn.execute(f"INSERT INTO {table} (user_id, {key_column}, stars, level) VALUES (?, ?, ?, ?) "
+                 f"ON CONFLICT(user_id, {key_column}) DO UPDATE SET stars = excluded.stars, level = excluded.level",
+                 (user_id, key, new_stars, new_level))
+    return row is None, new_stars, new_level
 
 
 class Admin(commands.Cog):
@@ -262,21 +279,9 @@ class Admin(commands.Cog):
                     etoiles: Optional[app_commands.Range[int, 1, 5]] = None,
                     niveau: Optional[app_commands.Range[int, 1, 100]] = None) -> None:
         bot = bot_of(interaction)
-        cfg = bot.cfg
         hero = resolve_hero(bot, heros)
-
-        def _tx(conn):
-            ensure_sync(conn, cfg, membre.id)
-            row = conn.execute("SELECT stars, level FROM heroes WHERE user_id = ? AND hero_key = ?",
-                               (membre.id, hero.key)).fetchone()
-            new_stars = etoiles or (row["stars"] if row else hero.rarity)
-            new_level = min(niveau or (row["level"] if row else 1), stats.max_level(cfg, new_stars))
-            conn.execute("INSERT INTO heroes (user_id, hero_key, stars, level) VALUES (?, ?, ?, ?) "
-                         "ON CONFLICT(user_id, hero_key) DO UPDATE SET stars = excluded.stars, level = excluded.level",
-                         (membre.id, hero.key, new_stars, new_level))
-            return row is None, new_stars, new_level
-
-        new, star_count, level = await bot.db.transaction(_tx)
+        new, star_count, level = await bot.db.transaction(
+            lambda conn: set_owned(conn, bot.cfg, "heroes", "hero_key", membre.id, hero.key, hero.rarity, etoiles, niveau))
         verb = "reçoit" if new else "a maintenant"
         await self.log_action(interaction, f"✅ {membre.mention} {verb} **{hero.name}** {ui.stars(star_count)} niv. {level}.")
 
@@ -312,21 +317,10 @@ class Admin(commands.Cog):
                    etoiles: Optional[app_commands.Range[int, 1, 5]] = None,
                    niveau: Optional[app_commands.Range[int, 1, 100]] = None) -> None:
         bot = bot_of(interaction)
-        cfg = bot.cfg
         weapon = resolve_weapon(bot, arme)
-
-        def _tx(conn):
-            ensure_sync(conn, cfg, membre.id)
-            row = conn.execute("SELECT stars, level FROM weapons WHERE user_id = ? AND weapon_key = ?",
-                               (membre.id, weapon.key)).fetchone()
-            new_stars = etoiles or (row["stars"] if row else weapon.rarity)
-            new_level = min(niveau or (row["level"] if row else 1), stats.max_level(cfg, new_stars))
-            conn.execute("INSERT INTO weapons (user_id, weapon_key, stars, level) VALUES (?, ?, ?, ?) "
-                         "ON CONFLICT(user_id, weapon_key) DO UPDATE SET stars = excluded.stars, level = excluded.level",
-                         (membre.id, weapon.key, new_stars, new_level))
-            return row is None, new_stars, new_level
-
-        new, star_count, level = await bot.db.transaction(_tx)
+        new, star_count, level = await bot.db.transaction(
+            lambda conn: set_owned(conn, bot.cfg, "weapons", "weapon_key", membre.id, weapon.key, weapon.rarity,
+                                   etoiles, niveau))
         verb = "reçoit" if new else "a maintenant"
         await self.log_action(interaction, f"✅ {membre.mention} {verb} 🗡️ **{weapon.name}** {ui.stars(star_count)} niv. {level}.")
 
@@ -371,13 +365,13 @@ class Admin(commands.Cog):
         bot = bot_of(interaction)
 
         def _tx(conn):
-            for table in ("players", "heroes", "weapons", "team", "stats", "missions", "achievements", "titles",
-                          "wordle", "shop_purchases", "dummy_scores"):
+            for table in PLAYER_TABLES:
                 conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (membre.id,))
 
         await bot.db.transaction(_tx)
         await interaction.response.send_message(f"🗑️ Données de {membre.mention} effacées.", ephemeral=True,
                                                 allowed_mentions=discord.AllowedMentions.none())
+        await bot.log_event(f"🛠️ {interaction.user.mention} : 🗑️ données de {membre.mention} effacées.")
 
     @admin.command(name="boss-lancer", description="Lancer un raid de boss maintenant")
     @staff_only()
@@ -385,6 +379,7 @@ class Admin(commands.Cog):
         cog = self.bot.get_cog("Boss")
         message = await cog.admin_start()  # type: ignore[union-attr]
         await interaction.response.send_message(message, ephemeral=True)
+        await self.bot.log_event(f"🛠️ {interaction.user.mention} : /admin boss-lancer → {message}")
 
     @admin.command(name="boss-terminer", description="Terminer le boss en cours et distribuer les récompenses")
     @staff_only()
@@ -393,6 +388,7 @@ class Admin(commands.Cog):
         await interaction.response.defer(ephemeral=True)
         message = await cog.admin_finish()  # type: ignore[union-attr]
         await interaction.followup.send(message, ephemeral=True)
+        await self.bot.log_event(f"🛠️ {interaction.user.mention} : /admin boss-terminer → {message}")
 
     @admin.command(name="annonce", description="Republier les nouveautés de la version actuelle")
     @staff_only()

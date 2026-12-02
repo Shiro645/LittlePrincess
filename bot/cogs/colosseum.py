@@ -18,10 +18,11 @@ from ..services.players import credit_sync, debit_sync, ensure_sync
 from ..ui import format as ui
 from ..ui.battle import LogView, fighter_line
 from ..ui.format import num
+from ..ui.views import BaseView
 from ._common import bot_of
 
 
-class DuelView(discord.ui.View):
+class DuelView(BaseView):
     def __init__(self, cog: "Colosseum", challenger: discord.Member, opponent: discord.Member, bet: int):
         super().__init__(timeout=float(cog.bot.cfg.colosseum.accept_timeout))
         self.cog, self.challenger, self.opponent, self.bet = cog, challenger, opponent, bet

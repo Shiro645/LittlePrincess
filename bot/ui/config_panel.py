@@ -22,6 +22,7 @@ import discord
 from .. import config_fields as cf
 from ..config import ConfigError, dumps, plain
 from . import format as ui
+from .views import BaseModal, BaseView
 
 log = logging.getLogger(__name__)
 
@@ -169,7 +170,7 @@ class ConfigEditor:
 #  The view (rebuilt for every screen)
 # ---------------------------------------------------------------------------
 
-class ConfigView(discord.ui.View):
+class ConfigView(BaseView):
     def __init__(self, editor: ConfigEditor, user_id: int, screen: Screen):
         super().__init__(timeout=600)
         self.editor, self.user_id, self.screen = editor, user_id, screen
@@ -235,9 +236,6 @@ class ConfigView(discord.ui.View):
             return False
         return True
 
-    async def on_error(self, interaction: discord.Interaction, error: Exception, item: discord.ui.Item) -> None:
-        await report(interaction, error)
-
     async def show(self, interaction: discord.Interaction, screen: Screen, note: Optional[str] = None) -> None:
         """Replace the message with another screen."""
         view = ConfigView(self.editor, self.user_id, screen)
@@ -260,16 +258,6 @@ class ConfigView(discord.ui.View):
 
 def is_admin(user: discord.abc.User) -> bool:
     return isinstance(user, discord.Member) and user.guild_permissions.administrator
-
-
-async def report(interaction: discord.Interaction, error: Exception) -> None:
-    if not isinstance(error, ConfigError):
-        await interaction.client.report_unexpected(interaction, error)
-        return
-    if interaction.response.is_done():
-        await interaction.followup.send(f"❌ {error}"[:2000], ephemeral=True)
-    else:
-        await interaction.response.send_message(f"❌ {error}"[:2000], ephemeral=True)
 
 
 def open_panel(editor: ConfigEditor, user_id: int) -> tuple[discord.Embed, ConfigView]:
@@ -432,7 +420,7 @@ class ChangeButton(discord.ui.Button):
         await interaction.response.send_modal(ValueModal(self.view))
 
 
-class ValueModal(discord.ui.Modal):
+class ValueModal(BaseModal):
     def __init__(self, view: ConfigView):
         field = view.field
         super().__init__(title=field.label[:45], timeout=600)
@@ -449,9 +437,6 @@ class ValueModal(discord.ui.Modal):
 
     async def on_submit(self, interaction: discord.Interaction):
         await self.panel.save(interaction, cf.parse(self.panel.field, self.box.value))
-
-    async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
-        await report(interaction, error)
 
 
 # -- maps (titles per level) ---------------------------------------------------
@@ -483,7 +468,7 @@ class MapAddButton(discord.ui.Button):
         await interaction.response.send_modal(MapModal(self.view))
 
 
-class MapModal(discord.ui.Modal, title="Titre par niveau"):
+class MapModal(BaseModal, title="Titre par niveau"):
     level = discord.ui.TextInput(label="Niveau", placeholder="Ex. 15", max_length=4)
     text = discord.ui.TextInput(label="Titre", placeholder="Ex. Vétéran", max_length=60)
 
@@ -505,9 +490,6 @@ class MapModal(discord.ui.Modal, title="Titre par niveau"):
             cf.set_field(data, field, dict(sorted(value.items(), key=lambda kv: int(kv[0]))))
 
         await self.panel.save_whole(interaction, field.label, "—", f"Niveau {level} → {title}", mutate)
-
-    async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
-        await report(interaction, error)
 
 
 # -- tables (shop items, missions, achievements, bosses) --------------------------
@@ -549,7 +531,7 @@ class LineAddButton(discord.ui.Button):
         await interaction.response.send_modal(LineModal(self.view, None))
 
 
-class LineModal(discord.ui.Modal):
+class LineModal(BaseModal):
     """A table line edited as JSON (a new line starts from a copy of the first one)."""
 
     def __init__(self, view: ConfigView, index: Optional[int]):
@@ -584,9 +566,6 @@ class LineModal(discord.ui.Modal):
         after = cf.line_label(field, len(rows) if index is None else index, line)
         await self.panel.save_whole(interaction, field.label, before, after, mutate)
 
-    async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
-        await report(interaction, error)
-
 
 # -- alliance guilds ---------------------------------------------------------------
 
@@ -606,7 +585,7 @@ class GuildRolePicker(discord.ui.RoleSelect):
         await interaction.response.send_modal(GuildModal(self.view, role, existing))
 
 
-class GuildModal(discord.ui.Modal, title="Guilde de l'alliance"):
+class GuildModal(BaseModal, title="Guilde de l'alliance"):
     def __init__(self, view: ConfigView, role: discord.Role, existing: Optional[dict]):
         super().__init__(timeout=600)
         self.panel, self.role = view, role
@@ -626,9 +605,6 @@ class GuildModal(discord.ui.Modal, title="Guilde de l'alliance"):
         await self.panel.save_whole(interaction, "Guildes de l'alliance", "—",
                                    f"{name} → <@&{role_id}> ({capacity} places)",
                                    lambda data: cf.set_guild(data, role_id, name, capacity))
-
-    async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
-        await report(interaction, error)
 
 
 class RemoveGuildSelect(discord.ui.Select):

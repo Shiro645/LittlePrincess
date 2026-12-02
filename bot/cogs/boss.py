@@ -23,6 +23,7 @@ from ..services.players import credit_sync, ensure_sync, format_rewards, merge_r
 from ..ui import format as ui
 from ..ui.battle import LogView
 from ..ui.format import num
+from ..ui.views import BaseView
 from ._common import bot_of
 
 log = logging.getLogger(__name__)
@@ -175,7 +176,7 @@ class Raid:
         return summary, boss_lines, dealt
 
 
-class TurnView(discord.ui.View):
+class TurnView(BaseView):
     def __init__(self, raid: Raid, joining_only: bool = False):
         super().__init__(timeout=None)
         self.raid = raid

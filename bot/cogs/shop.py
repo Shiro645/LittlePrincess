@@ -14,6 +14,7 @@ from ..services.collection import GameError
 from ..services.players import credit_sync, debit_sync, ensure_sync, format_rewards
 from ..ui import format as ui
 from ..ui.format import num
+from ..ui.views import BaseView
 from ._common import bot_of
 
 log = logging.getLogger(__name__)
@@ -115,7 +116,7 @@ async def buy(bot, user_id: int, item: dict, quantity: int, hero=None) -> tuple[
 #  Shop panel (ephemeral): item list -> item card with quantity and "Acheter"
 # ---------------------------------------------------------------------------
 
-class ShopView(discord.ui.View):
+class ShopView(BaseView):
     def __init__(self, bot, user_id: int, item_id: Optional[str] = None, quantity: int = 1,
                  hero_key: Optional[str] = None):
         super().__init__(timeout=600)
@@ -140,7 +141,7 @@ class ShopView(discord.ui.View):
         if isinstance(error, GameError):
             await self.render(interaction, f"❌ {error}")
             return
-        await interaction.client.report_unexpected(interaction, error)
+        await super().on_error(interaction, error, item)
 
     # -- screens ------------------------------------------------------------------
 
