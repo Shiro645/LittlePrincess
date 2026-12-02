@@ -34,15 +34,15 @@ class Achievements(commands.Cog):
         for ach in bot.cfg.achievements:
             extra = f" · titre « {ach['title']} »" if ach.get("title") else ""
             if ach["id"] in unlocked:
-                lines.append(f"🏆 **{ach['name']}**\n-# {ach['description']}{extra}\n")
+                lines.append(f"✅ **{ach['name']}**\n-# {ach['description']}{extra}\n")
             else:
                 value = await bot.progress.stat(target.id, ach["stat"])
                 target_value = int(ach["target"])
                 done = min(value, target_value)
-                lines.append(f"🔒 **{ach['name']}**　`{ui.progress_bar(done, target_value, 8)}` "
+                lines.append(f"**{ach['name']}**　`{ui.progress_bar(done, target_value, 8)}` "
                              f"{num(done)}/{num(target_value)}\n"
                              f"-# {ach['description']} · {format_rewards(ach.get('reward') or {})}{extra}\n")
-        title = f"🏆 Succès de {target.display_name} — {len(unlocked)}/{len(bot.cfg.achievements)}"
+        title = f"Succès de {target.display_name} — {len(unlocked)}/{len(bot.cfg.achievements)}"
         pages = [ui.embed(bot.cfg, title, chunk) for chunk in ui.chunk_lines(lines, 3800)]
         await send_pages(interaction, pages, ephemeral=membre is None)
 
@@ -62,7 +62,7 @@ class Achievements(commands.Cog):
                 "Tu n'as pas ce titre. Titres débloqués : " + (", ".join(titles) or "aucun"), ephemeral=True)
             return
         await bot.players.set_title(interaction.user.id, titre)
-        await interaction.response.send_message(f"🏷️ Ton titre est maintenant « {titre} ».", ephemeral=True)
+        await interaction.response.send_message(f"Ton titre est maintenant « {titre} ».", ephemeral=True)
 
 
 async def setup(bot) -> None:

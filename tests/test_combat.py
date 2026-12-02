@@ -2,7 +2,7 @@ import random
 import unittest
 
 from tests.helpers import make_config, make_data
-from bot.game.combat import (ACTION_GUARD, ACTION_SKILL, Battle, BossAttack, Fighter, FighterSpec,
+from bot.game.combat import (ACTION_GUARD, ACTION_SKILL, CHAIN_MARK, Battle, BossAttack, Fighter, FighterSpec,
                              boss_turn, make_fighter, skill_turns)
 from bot.game.simulate import estimate_damage, run_dummy
 from bot.game.teams import OwnedUnit, build_specs, party_effects, unit_stats
@@ -112,6 +112,10 @@ class CombatTest(unittest.TestCase):
         self.assertGreater(chainer.damage["chain"], 0)
         self.assertGreater(chainer2.damage["chain"], 0)
         self.assertEqual(attacker.damage["chain"], 0)
+        lines = battle.lines_since(0)
+        chains = [line for line in lines if line.startswith(CHAIN_MARK)]
+        self.assertEqual(len(chains), 2, lines)                         # the boss screen counts these
+        self.assertTrue(any("— À terre" in line for line in lines), lines)
         # Only one chain per hero per round
         before = chainer.damage["chain"]
         battle.hit(attacker, target, "na", 1.0, state="downed")

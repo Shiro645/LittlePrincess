@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import asyncio
 import copy
-import io
 import json
 import logging
 from dataclasses import dataclass, replace
@@ -20,7 +19,7 @@ from typing import Any, Callable, Optional
 import discord
 
 from .. import config_fields as cf
-from ..config import ConfigError, dumps, plain
+from ..config import ConfigError, plain
 from . import format as ui
 from .views import BaseModal, BaseView
 
@@ -62,7 +61,7 @@ class ConfigEditor:
             mutate(data)
             self.bot.save_config(data)
         self.bot.dispatch("config_changed")
-        embed = discord.Embed(title="⚙️ Config modifiée", color=ui.color(self.bot.cfg))
+        embed = discord.Embed(title="Config modifiée", color=ui.color(self.bot.cfg))
         embed.add_field(name="Réglage", value=label[:1024], inline=False)
         embed.add_field(name="Avant", value=before[:1024] or "—", inline=True)
         embed.add_field(name="Après", value=after[:1024] or "—", inline=True)
@@ -83,7 +82,7 @@ class ConfigEditor:
 
     def home_embed(self) -> discord.Embed:
         e = discord.Embed(
-            title="⚙️ Configuration du bot",
+            title="Configuration du bot",
             description=("Choisis une section, puis une catégorie, puis un réglage : tu verras à quoi il sert, sa "
                          "valeur et sa valeur par défaut.\nLes changements s'appliquent tout de suite, l'ancien "
                          "config.json est sauvegardé et chaque modification est notée dans le salon logs."),
@@ -100,22 +99,22 @@ class ConfigEditor:
             fields = cf.fields_in(c)
             changed = sum(cf.is_modified(cfg, f) for f in fields)
             count = f"{len(fields)} réglage{'s' if len(fields) > 1 else ''}" if fields else "son propre menu"
-            lines.append(f"**{cf.CATEGORIES[c]}** — {count}" + (f" · ✏️ {changed} modifié(s)" if changed else ""))
+            lines.append(f"**{cf.CATEGORIES[c]}** — {count}" + (f" · {changed} modifié(s)" if changed else ""))
         e = discord.Embed(title=label, description="\n".join(lines), color=ui.color(self.bot.cfg))
         e.set_footer(text="Choisis une catégorie dans le menu.")
         return e
 
     def category_embed(self, category: str, page: int = 0) -> discord.Embed:
         cfg = self.cfg
-        e = discord.Embed(title=f"⚙️ {cf.CATEGORIES[category]}", color=ui.color(self.bot.cfg))
+        e = discord.Embed(title=cf.CATEGORIES[category], color=ui.color(self.bot.cfg))
         fields = cf.fields_in(category)
         pages = max(1, -(-len(fields) // PAGE_SIZE))
         lines = []
         for f in fields[page * PAGE_SIZE:(page + 1) * PAGE_SIZE]:
-            mark = "✏️ " if cf.is_modified(cfg, f) else ""
-            lines.append(f"{mark}**{f.label}** : {cf.display(f, cf.current_value(cfg, f))}")
+            mark = " *(modifié)*" if cf.is_modified(cfg, f) else ""
+            lines.append(f"**{f.label}** : {cf.display(f, cf.current_value(cfg, f))}{mark}")
         e.description = "\n".join(lines)[:4096]
-        footer = "Choisis un réglage ci-dessous. ✏️ = différent de la valeur par défaut."
+        footer = "Choisis un réglage ci-dessous. « modifié » = différent de la valeur par défaut."
         e.set_footer(text=footer + (f" · Page {page + 1}/{pages}" if pages > 1 else ""))
         return e
 
@@ -123,7 +122,7 @@ class ConfigEditor:
         cfg = self.cfg
         value = cf.current_value(cfg, field)
         description = "\n\n".join(t for t in (note, field.help) if t)
-        e = discord.Embed(title=f"⚙️ {field.label}", description=description[:4096] or None, color=ui.color(self.bot.cfg))
+        e = discord.Embed(title=field.label, description=description[:4096] or None, color=ui.color(self.bot.cfg))
         e.add_field(name="Maintenant", value=self.value_text(field, value)[:1024], inline=True)
         if field.kind not in ("channel", "channels", "role", "roles"):
             e.add_field(name="Par défaut", value=self.value_text(field, cf.default_value(field))[:1024], inline=True)
@@ -131,7 +130,7 @@ class ConfigEditor:
         if allowed:
             e.add_field(name="Autorisé", value=allowed, inline=True)
         if field.key in cf.ADMIN_ONLY:
-            e.add_field(name="🔒", value="Réservé aux administrateurs du serveur.", inline=False)
+            e.add_field(name="Accès", value="Réservé aux administrateurs du serveur.", inline=False)
         e.set_footer(text=cf.CATEGORIES[field.category])
         return e
 
@@ -185,7 +184,6 @@ class ConfigView(BaseView):
         if screen.section or screen.category or screen.field:
             self.add_item(BackButton())
         else:
-            self.add_item(ExportButton())
             self.add_item(ReloadButton())
 
     def field_controls(self, field: cf.Field) -> None:
@@ -259,7 +257,7 @@ class SectionSelect(discord.ui.Select):
     def __init__(self):
         super().__init__(placeholder="Choisir une section…", row=0, options=[
             discord.SelectOption(label=label[:100], value=key,
-                                 description=" · ".join(cf.CATEGORIES[c].split(" ", 1)[1] for c in cats)[:100])
+                                 description=" · ".join(cf.CATEGORIES[c] for c in cats)[:100])
             for key, (label, cats) in cf.SECTIONS.items()])
 
     async def callback(self, interaction: discord.Interaction):
@@ -289,7 +287,7 @@ class FieldSelect(discord.ui.Select):
 
 class PageButton(discord.ui.Button):
     def __init__(self, step: int, disabled: bool):
-        super().__init__(emoji="◀️" if step < 0 else "▶️", style=discord.ButtonStyle.secondary, disabled=disabled, row=2)
+        super().__init__(label="◀" if step < 0 else "▶", style=discord.ButtonStyle.secondary, disabled=disabled, row=2)
         self.step = step
 
     async def callback(self, interaction: discord.Interaction):
@@ -298,7 +296,7 @@ class PageButton(discord.ui.Button):
 
 class BackButton(discord.ui.Button):
     def __init__(self):
-        super().__init__(label="Retour", emoji="⬅️", style=discord.ButtonStyle.secondary, row=4)
+        super().__init__(label="Retour", style=discord.ButtonStyle.secondary, row=4)
 
     async def callback(self, interaction: discord.Interaction):
         s = self.view.screen
@@ -311,20 +309,9 @@ class BackButton(discord.ui.Button):
         await self.view.show(interaction, target)
 
 
-class ExportButton(discord.ui.Button):
-    def __init__(self):
-        super().__init__(label="Exporter config.json", emoji="📄", style=discord.ButtonStyle.secondary, row=4)
-
-    async def callback(self, interaction: discord.Interaction):
-        content = dumps(self.view.editor.cfg) + "\n"
-        await interaction.response.send_message(
-            "📄 Configuration actuelle. Tu peux la modifier puis la renvoyer avec `/config_importer`.",
-            file=discord.File(io.BytesIO(content.encode("utf-8")), filename="config.json"), ephemeral=True)
-
-
 class ReloadButton(discord.ui.Button):
     def __init__(self):
-        super().__init__(label="Relire le fichier", emoji="🔄", style=discord.ButtonStyle.secondary, row=4)
+        super().__init__(label="Relire le fichier", style=discord.ButtonStyle.secondary, row=4)
 
     async def callback(self, interaction: discord.Interaction):
         self.view.editor.bot.reload_config()
@@ -362,7 +349,7 @@ class RolePicker(discord.ui.RoleSelect):
 
 class ClearButton(discord.ui.Button):
     def __init__(self, disabled: bool):
-        super().__init__(label="Effacer", emoji="🚫", style=discord.ButtonStyle.danger, disabled=disabled, row=2)
+        super().__init__(label="Effacer", style=discord.ButtonStyle.danger, disabled=disabled, row=2)
 
     async def callback(self, interaction: discord.Interaction):
         await self.view.save(interaction, [] if self.view.field.kind in ("channels", "roles") else 0)
@@ -370,7 +357,7 @@ class ClearButton(discord.ui.Button):
 
 class ToggleButton(discord.ui.Button):
     def __init__(self, on: bool):
-        super().__init__(label="Désactiver" if on else "Activer", emoji="🔘",
+        super().__init__(label="Désactiver" if on else "Activer",
                          style=discord.ButtonStyle.danger if on else discord.ButtonStyle.success, row=2)
         self.on = on
 
@@ -390,7 +377,7 @@ class ChoiceSelect(discord.ui.Select):
 
 class ResetButton(discord.ui.Button):
     def __init__(self, disabled: bool):
-        super().__init__(label="Par défaut", emoji="↩️", style=discord.ButtonStyle.secondary, disabled=disabled, row=3)
+        super().__init__(label="Par défaut", style=discord.ButtonStyle.secondary, disabled=disabled, row=3)
 
     async def callback(self, interaction: discord.Interaction):
         await self.view.save(interaction, None)
@@ -398,7 +385,7 @@ class ResetButton(discord.ui.Button):
 
 class ChangeButton(discord.ui.Button):
     def __init__(self):
-        super().__init__(label="Modifier", emoji="✏️", style=discord.ButtonStyle.primary, row=2)
+        super().__init__(label="Modifier", style=discord.ButtonStyle.primary, row=2)
 
     async def callback(self, interaction: discord.Interaction):
         await interaction.response.send_modal(ValueModal(self.view))
@@ -445,7 +432,7 @@ class MapRemoveSelect(discord.ui.Select):
 
 class MapAddButton(discord.ui.Button):
     def __init__(self, disabled: bool):
-        super().__init__(label="Ajouter / remplacer", emoji="➕", style=discord.ButtonStyle.success,
+        super().__init__(label="Ajouter / remplacer", style=discord.ButtonStyle.success,
                          disabled=disabled, row=2)
 
     async def callback(self, interaction: discord.Interaction):
@@ -508,7 +495,7 @@ class LineDeleteSelect(discord.ui.Select):
 
 class LineAddButton(discord.ui.Button):
     def __init__(self, disabled: bool):
-        super().__init__(label="Ajouter une ligne", emoji="➕", style=discord.ButtonStyle.success,
+        super().__init__(label="Ajouter une ligne", style=discord.ButtonStyle.success,
                          disabled=disabled, row=3)
 
     async def callback(self, interaction: discord.Interaction):

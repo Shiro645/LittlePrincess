@@ -66,7 +66,7 @@ class PurgeButton(discord.ui.DynamicItem[discord.ui.Button], template=r"lp:rec:p
     def __init__(self, role_id: int, channel_id: int = 0):
         label = {(True, True): "Supprimer le rôle et le salon", (True, False): "Supprimer le rôle",
                  (False, True): "Supprimer le salon"}.get((bool(role_id), bool(channel_id)), "Supprimer")
-        super().__init__(discord.ui.Button(label=label, emoji="🗑️", style=discord.ButtonStyle.danger,
+        super().__init__(discord.ui.Button(label=label, style=discord.ButtonStyle.danger,
                                            custom_id=f"lp:rec:purge:{role_id}:{channel_id}"))
         self.role_id, self.channel_id = role_id, channel_id
 
@@ -100,7 +100,7 @@ class PurgeButton(discord.ui.DynamicItem[discord.ui.Button], template=r"lp:rec:p
             warning.append("les messages du salon seront perdus")
         view = ConfirmPurge(interaction.user.id, self.role_id, self.channel_id, interaction.message)
         await interaction.response.send_message(
-            f"🗑️ Supprimer définitivement {describe(role, channel)} ? C'est irréversible : {', '.join(warning)}.",
+            f"Supprimer définitivement {describe(role, channel)} ? C'est irréversible : {', '.join(warning)}.",
             view=view, ephemeral=True)
 
 
@@ -110,7 +110,7 @@ class ConfirmPurge(BaseView):
         self.owners = (user_id,)
         self.role_id, self.channel_id, self.notice = role_id, channel_id, notice
 
-    @discord.ui.button(label="Oui, supprimer", emoji="🗑️", style=discord.ButtonStyle.danger)
+    @discord.ui.button(label="Oui, supprimer", style=discord.ButtonStyle.danger)
     async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         bot = bot_of(interaction)
         await check_unused(bot, self.role_id, self.channel_id)
@@ -132,7 +132,7 @@ class ConfirmPurge(BaseView):
             text += "\n⚠️ Impossible de supprimer " + " · ".join(problems) + ". Le bouton reste dans les logs."
         await interaction.response.edit_message(content=text.strip(), view=None)
         if done:
-            await bot.log_event(f"🗑️ {interaction.user.mention} a supprimé {' et '.join(done)} d'une guilde dont le "
+            await bot.log_event(f"{interaction.user.mention} a supprimé {' et '.join(done)} d'une guilde dont le "
                                 "post n'existe plus.")
         if not problems:
             await close_notice(self.notice, f"✅ Supprimé par {interaction.user.mention}.")

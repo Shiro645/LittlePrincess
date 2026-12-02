@@ -17,7 +17,7 @@ from typing import Any, Callable, Optional, TypeVar
 log = logging.getLogger(__name__)
 T = TypeVar("T")
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS players (
@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS heroes (
     level       INTEGER NOT NULL DEFAULT 1,
     weapon_key  TEXT,
     obtained_at TEXT NOT NULL DEFAULT (datetime('now')),
+    copies      INTEGER NOT NULL DEFAULT 0,   -- copies toward the next star
     PRIMARY KEY (user_id, hero_key)
 );
 
@@ -235,6 +236,8 @@ class Database:
                 add_column(conn, "recruit_tickets", "from_role", "INTEGER")
                 add_column(conn, "recruit_tickets", "from_ok_by", "INTEGER")
                 add_column(conn, "recruit_tickets", "to_ok_by", "INTEGER")
+            if current < 5:
+                add_column(conn, "heroes", "copies", "INTEGER NOT NULL DEFAULT 0")
             if current < SCHEMA_VERSION:
                 conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             self._conn = conn

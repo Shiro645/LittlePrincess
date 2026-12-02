@@ -35,9 +35,9 @@ def status_text(bot, ticket) -> str:
     guild = guild_by_role(bot, ticket["guild_role"])
     name = f"**{guild.name}**" if guild else "?"
     return {
-        "open": "🆕 Nouvelle demande, en attente d'un admin",
-        "oriented": f"➡️ Orienté vers {name}{who} : en attente de validation",
-        "waiting": f"⏳ Liste d'attente{who}",
+        "open": "Nouvelle demande, en attente d'un admin",
+        "oriented": f"Orienté vers {name}{who} : en attente de validation",
+        "waiting": f"Liste d'attente{who}",
         "accepted": f"✅ Validé dans {name}{who}",
         "refused": f"❌ Refusé{who}",
     }.get(ticket["status"], ticket["status"])
@@ -48,7 +48,7 @@ def ticket_embed(bot, ticket, member: Optional[discord.Member]) -> discord.Embed
         from .transfer import transfer_embed
         return transfer_embed(bot, ticket, member)
     answers = json.loads(ticket["answers"])
-    e = discord.Embed(title=f"📨 Demande de {answers.get('ign') or '?'}",
+    e = discord.Embed(title=f"Demande de {answers.get('ign') or '?'}",
                       color=discord.Color(STATUS_COLOR.get(ticket["status"], 0x5865F2)))
     if member:
         e.set_author(name=f"{member.display_name} (@{member.name})", icon_url=member.display_avatar.url)
@@ -102,10 +102,10 @@ async def refresh_ticket(bot, ticket_id: int, interaction: discord.Interaction, 
 
 
 async def log_decision(bot, ticket_id: int, interaction: discord.Interaction, action: str, dm_sent: bool) -> None:
-    """"🎫 Ticket n°3 (#fil) : @admin valide @joueur dans **Kanterbury**"."""
+    """"Ticket n°3 (#fil) : @admin valide @joueur dans **Kanterbury**"."""
     where = f" ({interaction.channel.mention})" if isinstance(interaction.channel, discord.Thread) else ""
     dm = "" if dm_sent else " ⚠️ MP impossible (messages privés fermés)."
-    await bot.log_event(f"🎫 Ticket n°{ticket_id}{where} : {interaction.user.mention} {action}.{dm}")
+    await bot.log_event(f"Ticket n°{ticket_id}{where} : {interaction.user.mention} {action}.{dm}")
 
 
 class SendSelect(discord.ui.DynamicItem[discord.ui.Select], template=r"lp:rec:send:(?P<tid>\d+)"):
@@ -115,7 +115,7 @@ class SendSelect(discord.ui.DynamicItem[discord.ui.Select], template=r"lp:rec:se
         for g in (guilds or [])[:25]:
             count = f"{members_count(server, g)}/{g.capacity} membres" if server else ""
             options.append(discord.SelectOption(label=f"Envoyer vers : {g.name}"[:100], value=str(g.role),
-                                                description=count or None, emoji="🏰",
+                                                description=count or None,
                                                 default=g.role == int(current or 0)))
         super().__init__(discord.ui.Select(placeholder="Envoyer vers : choisir une guilde…", row=0,
                                            custom_id=f"lp:rec:send:{ticket_id}",
@@ -146,13 +146,13 @@ class SendSelect(discord.ui.DynamicItem[discord.ui.Select], template=r"lp:rec:se
                              (role_id, interaction.user.id, self.ticket_id))
         user = await fetch_user(bot, ticket["user_id"])
         sent = user is not None and await send_dm(user, fill(rcfg(bot).messages.oriented, guild=guild.name))
-        note = (f"➡️ {interaction.user.mention} oriente le joueur vers **{guild.name}**. "
+        note = (f"{interaction.user.mention} oriente le joueur vers **{guild.name}**. "
                 + ("MP envoyé." if sent else "⚠️ MP impossible (messages privés fermés) : préviens-le autrement."))
         chiefs = guild_chiefs(bot, interaction.guild, role_id) if interaction.guild else []
         await add_to_thread(interaction.channel, chiefs)
         if chiefs:
-            note += (f"\n👑 Chefs et officiers de **{guild.name}** ajoutés au ticket : "
-                     + " ".join(c.mention for c in chiefs) + ". Quand il vous a rejoints en jeu, validez avec ✅ Valider.")
+            note += (f"\nChefs et officiers de **{guild.name}** ajoutés au ticket : "
+                     + " ".join(c.mention for c in chiefs) + ". Quand il vous a rejoints en jeu, validez avec le bouton « Valider ».")
         else:
             note += f"\n⚠️ Aucun chef ni officier de **{guild.name}** trouvé : seul un admin pourra valider."
         await refresh_ticket(bot, self.ticket_id, interaction, note, ping=chiefs)
@@ -161,13 +161,13 @@ class SendSelect(discord.ui.DynamicItem[discord.ui.Select], template=r"lp:rec:se
 
 
 class TicketButton(discord.ui.DynamicItem[discord.ui.Button], template=r"lp:rec:(?P<action>wait|refuse|accept):(?P<tid>\d+)"):
-    LOOK = {"wait": ("Liste d'attente", "⏳", discord.ButtonStyle.secondary),
-            "refuse": ("Refuser", "✖️", discord.ButtonStyle.danger),
-            "accept": ("Valider", "✅", discord.ButtonStyle.success)}
+    LOOK = {"wait": ("Liste d'attente", discord.ButtonStyle.secondary),
+            "refuse": ("Refuser", discord.ButtonStyle.danger),
+            "accept": ("Valider", discord.ButtonStyle.success)}
 
     def __init__(self, action: str, ticket_id: int, disabled: bool = False):
-        label, emoji, style = self.LOOK[action]
-        super().__init__(discord.ui.Button(label=label, emoji=emoji, style=style, row=1, disabled=disabled,
+        label, style = self.LOOK[action]
+        super().__init__(discord.ui.Button(label=label, style=style, row=1, disabled=disabled,
                                            custom_id=f"lp:rec:{action}:{ticket_id}"))
         self.action, self.ticket_id = action, ticket_id
 
@@ -195,7 +195,7 @@ class TicketButton(discord.ui.DynamicItem[discord.ui.Button], template=r"lp:rec:
         user = await fetch_user(bot, ticket["user_id"])
         sent = user is not None and await send_dm(user, rcfg(bot).messages.waitlist)
         await refresh_ticket(bot, self.ticket_id, interaction,
-                             f"⏳ {interaction.user.mention} met le joueur en liste d'attente. "
+                             f"{interaction.user.mention} met le joueur en liste d'attente. "
                              + ("MP envoyé." if sent else "⚠️ MP impossible (messages privés fermés)."))
         await log_decision(bot, self.ticket_id, interaction,
                            f"met <@{ticket['user_id']}> en liste d'attente", sent)
@@ -217,7 +217,7 @@ class TicketButton(discord.ui.DynamicItem[discord.ui.Button], template=r"lp:rec:
         sent = user is not None and await send_dm(user, cfg.messages.refused)
         if not sent:
             problems.append("MP impossible (messages privés fermés)")
-        note = f"✖️ {interaction.user.mention} refuse la demande. Ticket fermé."
+        note = f"{interaction.user.mention} refuse la demande. Ticket fermé."
         if problems:
             note += "\n⚠️ " + " · ".join(problems)
         await refresh_ticket(bot, self.ticket_id, interaction, note)
@@ -271,7 +271,7 @@ async def remind_waitlist(bot) -> int:
     for row in rows:
         await bot.db.execute("UPDATE recruit_tickets SET reminded_at = datetime('now') WHERE id = ?", (row["id"],))
         thread = await fetch_thread(bot, row["thread_id"])
-        text = (f"⏰ <@{row['user_id']}> est en liste d'attente depuis **{row['waited']} jour(s)**. "
+        text = (f"<@{row['user_id']}> est en liste d'attente depuis **{row['waited']} jour(s)**. "
                 + " ".join(r.mention for r in admins)
                 + " Une place s'est libérée ? Oriente-le avec « Envoyer vers », ou refuse la demande.")
         posted = False
@@ -284,6 +284,6 @@ async def remind_waitlist(bot) -> int:
             except discord.HTTPException as exc:
                 log.warning("Cannot remind the staff in ticket thread %s: %s", thread.id, exc)
         where = f" ({thread.mention})" if thread is not None else ""
-        await bot.log_event(f"⏰ Ticket n°{row['id']}{where} : <@{row['user_id']}> attend depuis {row['waited']} jour(s), "
+        await bot.log_event(f"Ticket n°{row['id']}{where} : <@{row['user_id']}> attend depuis {row['waited']} jour(s), "
                             + ("admins relancés dans le ticket." if posted else "⚠️ relance impossible (fil introuvable)."))
     return len(rows)

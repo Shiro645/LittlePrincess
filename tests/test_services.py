@@ -57,18 +57,38 @@ class ServicesTest(unittest.IsolatedAsyncioTestCase):
 
         def _tx(conn):
             ensure_sync(conn, self.cfg, 1)
-            return [add_pull_sync(conn, self.cfg, 1, pull, 3) for _ in range(4)]
+            return [add_pull_sync(conn, self.cfg, 1, pull, 3) for _ in range(10)]
 
+        # A 3★ hero: 3 copies to reach 4★, then 5 copies to reach 5★, then converted
         outcomes = await self.db.transaction(_tx)
-        self.assertEqual([o.status for o in outcomes], ["new", "star_up", "star_up", "converted"])
-        self.assertEqual(outcomes[2].stars, 5)
-        self.assertEqual(outcomes[3].converted, dict(self.cfg.gacha.duplicate_conversion.hero["3"]))
+        self.assertEqual([o.status for o in outcomes],
+                         ["new", "copy", "copy", "star_up", "copy", "copy", "copy", "copy", "star_up", "converted"])
+        self.assertEqual([(o.copies, o.needed) for o in outcomes[1:3]], [(1, 3), (2, 3)])
+        self.assertEqual((outcomes[3].stars, outcomes[7].copies, outcomes[7].needed, outcomes[8].stars), (4, 4, 5, 5))
+        self.assertEqual(outcomes[9].converted, dict(self.cfg.gacha.duplicate_conversion.hero["3"]))
+        row = await self.db.fetchone("SELECT stars, copies FROM heroes WHERE user_id = 1 AND hero_key = 'seed-plitvice'")
+        self.assertEqual((row["stars"], row["copies"]), (5, 0))
         player = await self.players.find(1)
         self.assertEqual(player["gems"], self.cfg.economy.start_gems + self.cfg.gacha.duplicate_conversion.hero["3"]["gems"])
 
         wpull = Pull(WEAPON, "g-bow-1", 1)
         outcome = await self.db.transaction(lambda conn: add_pull_sync(conn, self.cfg, 1, wpull, 1))
         self.assertEqual((outcome.status, outcome.stars), ("new", 1))
+        outcome = await self.db.transaction(lambda conn: add_pull_sync(conn, self.cfg, 1, wpull, 1))
+        self.assertEqual((outcome.status, outcome.stars), ("star_up", 2))           # weapons: +1★ per copy
+
+    async def test_one_star_hero_copies(self):
+        pull = Pull(HERO, "seed-plitvice", 1)
+
+        def _tx(conn):
+            ensure_sync(conn, self.cfg, 2)
+            return [add_pull_sync(conn, self.cfg, 2, pull, 1) for _ in range(12)]
+
+        outcomes = await self.db.transaction(_tx)
+        # 1→2 : 1 copy, 2→3 : 2, 3→4 : 3, 4→5 : 5 (11 copies), then converted
+        ups = [i for i, o in enumerate(outcomes) if o.status == "star_up"]
+        self.assertEqual(ups, [1, 3, 6, 11])
+        self.assertEqual([outcomes[i].stars for i in ups], [2, 3, 4, 5])
 
     async def _give(self, user_id, key, stars=3, level=1):
         await self.players.get(user_id)
@@ -182,7 +202,8 @@ class ServicesTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.collection.hero(1, "seed-plitvice"))["stars"], 5)
 
     def test_format_rewards(self):
-        self.assertEqual(format_rewards({"gems": 1500, "gold": 0}), "💎 1 500")
+        self.assertEqual(format_rewards({"gems": 1500, "gold": 0}), "1 500 gemmes")
+        self.assertEqual(format_rewards({"gems": 5, "gold": 500}), "5 gemmes · 500 or")
         self.assertEqual(merge_rewards({"gems": 1}, None, {"gems": 2, "gold": 3}), {"gems": 3, "gold": 3})
 
 

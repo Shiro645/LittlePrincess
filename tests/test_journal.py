@@ -37,7 +37,7 @@ class FormatTest(unittest.TestCase):
         except Exception:
             record = logging.LogRecord("bot.client", logging.ERROR, __file__, 1, "Error in %s", ("/x",), sys.exc_info())
         text = format_record(record)
-        self.assertTrue(text.startswith("💥 **Erreur** · `bot.client`\nError in /x"))
+        self.assertTrue(text.startswith("❌ **Erreur** · `bot.client`\nError in /x"))
         self.assertIn("**Cause :** il manque une permission au bot", text)
         self.assertIn("```py\nTraceback", text)
         warning = logging.LogRecord("bot.x", logging.WARNING, __file__, 1, "y" * 3000, (), None)
@@ -102,8 +102,8 @@ class JournalTest(unittest.IsolatedAsyncioTestCase):
         logs = self.text_channel(20)
         self.cfg.channels["logs"] = 20
         self.assertIs(self.bot.log_channel(), logs)
-        await self.bot.log_event("🎭 <@1> a reçu le rôle <@&2>")
-        self.assertEqual(self.sent(logs), ["🎭 <@1> a reçu le rôle <@&2>"])
+        await self.bot.log_event("<@1> a reçu le rôle <@&2>")
+        self.assertEqual(self.sent(logs), ["<@1> a reçu le rôle <@&2>"])
         self.assertEqual(logs.send.await_args.kwargs["allowed_mentions"].to_dict()["parse"], [])   # nobody pinged
         admin.send.assert_not_awaited()
 
@@ -121,7 +121,7 @@ class JournalTest(unittest.IsolatedAsyncioTestCase):
         await journal.flush()
         self.assertEqual(len(self.sent(logs)), 1)
         text = self.sent(logs)[0]
-        for part in ("⚠️ **Avertissement** · `bot.test`\nfirst", "💥 **Erreur** · `bot.test`\nsecond", "from a thread"):
+        for part in ("⚠️ **Avertissement** · `bot.test`\nfirst", "❌ **Erreur** · `bot.test`\nsecond", "from a thread"):
             self.assertIn(part, text)
         self.assertNotIn("library warning", text)
 
@@ -179,7 +179,7 @@ class JournalTest(unittest.IsolatedAsyncioTestCase):
         with self.assertLogs("bot.client", logging.ERROR):
             await self.bot.report_unexpected(interaction, error)
         self.assertEqual(interaction.followup.send.await_args.args[0],
-                         "💥 Une erreur inattendue est survenue. Le staff a été prévenu.")
+                         "Une erreur inattendue est survenue. Le staff a été prévenu.")
 
         # Staff with a logs channel: pointed to it
         with self.assertLogs("bot.client", logging.ERROR):

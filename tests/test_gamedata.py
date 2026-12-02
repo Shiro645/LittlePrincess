@@ -41,6 +41,27 @@ class GameDataTest(unittest.TestCase):
         self.assertEqual([parse_rarity(v) for v in ("collab", "Collab", "ascend", "Ascent")], [3, 3, 3, 3])
         self.assertEqual(parse_rarity(None), 1)
 
+    def test_hero_stars_keep_the_base_rarity_colour(self):
+        import copy
+        from dataclasses import replace
+        from bot.ui import format as ui
+        saved = copy.copy(ui.STAR_EMOJI)
+        try:
+            ui.apply_icons({"star1": "<:r:1>", "star2": "<:b:2>", "star3": "<:y:3>", "star_collab": "<:p:4>"})
+            common = next(h for h in self.data.heroes.values() if h.rarity == 1)
+            self.assertEqual(ui.hero_stars(common, 4), "<:r:1>" * 4)            # evolved 1★ hero: still red
+            self.assertEqual(ui.hero_stars(common), "<:r:1>")                   # base rarity
+            collab = replace(self.data.hero("119"), collab=True)
+            self.assertEqual(ui.hero_stars(collab, 5), "<:p:4>" * 5)
+            self.assertIn("<:r:1>" * 2, ui.hero_line(common, 2, 10))
+            self.assertEqual(ui.stars(2), "<:y:3>" * 2)                         # weapons: gold
+        finally:
+            ui.STAR_EMOJI.clear()
+            ui.STAR_EMOJI.update(saved)
+        raw = {"key": "900", "name": "Collab", "rarity": "collab", "variants": [{"stats": {"atk": "1", "hp": "1"}}]}
+        hero = parse_hero(raw, self.cfg, "https://gtales.top")
+        self.assertEqual((hero.rarity, hero.collab), (3, True))
+
     def test_parse_effects(self):
         effects = parse_effects("Fire type Atk +30% / Damage against Dark type +20% / Crit Hit Multiplier +50% / "
                                 "Normal Atk +10% / +5% Shield increase / Weapon Skill Regen Speed +18%")

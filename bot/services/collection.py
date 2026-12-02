@@ -23,9 +23,11 @@ class GameError(Exception):
 @dataclass
 class PullOutcome:
     pull: Pull
-    status: str                  # new | star_up | converted
+    status: str                  # new | copy | star_up | converted
     stars: int
     converted: dict = field(default_factory=dict)
+    copies: int = 0              # hero copies toward the next star ("copy")
+    needed: int = 0              # copies the next star takes
 
 
 @dataclass
@@ -36,14 +38,30 @@ class LevelUpResult:
     cap: int
 
 
+def copies_needed(cfg, star: int) -> int:
+    """Hero copies needed to go from star-1 to star (/config → Niveaux & étoiles)."""
+    table = cfg.progression.get("hero_copies_per_star") or {}
+    return max(1, int(table.get(str(star)) or 1))
+
+
 def add_pull_sync(conn: sqlite3.Connection, cfg, user_id: int, pull: Pull, base_rarity: int) -> PullOutcome:
+    """A hero copy counts toward its next star (1, 2, 3 then 5 copies by default); a weapon copy gives +1★ at once.
+    Beyond the maximum stars, the copy is converted into gems and gold."""
     star_max = int(cfg.progression.star_max)
     table, key_col = ("heroes", "hero_key") if pull.kind == HERO else ("weapons", "weapon_key")
-    row = conn.execute(f"SELECT stars FROM {table} WHERE user_id = ? AND {key_col} = ?", (user_id, pull.key)).fetchone()
+    row = conn.execute(f"SELECT * FROM {table} WHERE user_id = ? AND {key_col} = ?", (user_id, pull.key)).fetchone()
     if row is None:
         conn.execute(f"INSERT INTO {table} (user_id, {key_col}, stars) VALUES (?, ?, ?)",
                      (user_id, pull.key, min(base_rarity, star_max)))
         return PullOutcome(pull, "new", min(base_rarity, star_max))
+    if pull.kind == HERO and row["stars"] < star_max:
+        copies, needed = row["copies"] + 1, copies_needed(cfg, row["stars"] + 1)
+        if copies >= needed:
+            conn.execute("UPDATE heroes SET stars = stars + 1, copies = ? WHERE user_id = ? AND hero_key = ?",
+                         (copies - needed, user_id, pull.key))
+            return PullOutcome(pull, "star_up", row["stars"] + 1)
+        conn.execute("UPDATE heroes SET copies = ? WHERE user_id = ? AND hero_key = ?", (copies, user_id, pull.key))
+        return PullOutcome(pull, "copy", row["stars"], copies=copies, needed=needed)
     if row["stars"] < star_max:
         conn.execute(f"UPDATE {table} SET stars = stars + 1 WHERE user_id = ? AND {key_col} = ?", (user_id, pull.key))
         return PullOutcome(pull, "star_up", row["stars"] + 1)
@@ -96,7 +114,7 @@ class Collection:
             row = await self.hero(user_id, key)
             if hero is None or row is None:
                 continue
-            unit = OwnedUnit(hero, row["level"], row["stars"])
+            unit = OwnedUnit(hero, row["level"], row["stars"], copies=row["copies"])
             if row["weapon_key"]:
                 wrow = await self.weapon(user_id, row["weapon_key"])
                 wdef = self.data.weapon(row["weapon_key"])
@@ -149,11 +167,12 @@ class Collection:
             cap = stats.max_level(self.cfg, row["stars"])
             if row["level"] >= cap:
                 raise GameError(f"Niveau maximum atteint pour {row['stars']}★ (niv. {cap}). "
-                                "Obtiens un doublon pour gagner une étoile.")
+                                + ("Obtiens des copies du héros pour gagner une étoile." if kind == "hero"
+                                   else "Obtiens un doublon pour gagner une étoile."))
             levels, cost = stats.affordable_levels(self.cfg, row["level"], cap, player["gold"], wanted, kind)
             if levels == 0:
                 need = stats.level_cost(self.cfg, row["level"], kind)
-                raise GameError(f"Pas assez d'or : il faut 🪙 {need:,} pour le prochain niveau.".replace(",", " "))
+                raise GameError(f"Pas assez d'or : il faut {need:,} or pour le prochain niveau.".replace(",", " "))
             if not debit_sync(conn, user_id, {"gold": cost}):
                 raise GameError("Pas assez d'or.")
             conn.execute(f"UPDATE {table} SET level = level + ? WHERE user_id = ? AND {key_col} = ?",

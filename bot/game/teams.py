@@ -19,6 +19,7 @@ class OwnedUnit:
     weapon: Optional[WeaponDef] = None
     weapon_level: int = 1
     weapon_stars: int = 1
+    copies: int = 0                  # copies toward the next star
 
 
 @dataclass
