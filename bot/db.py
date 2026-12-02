@@ -17,7 +17,7 @@ from typing import Any, Callable, Optional, TypeVar
 log = logging.getLogger(__name__)
 T = TypeVar("T")
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS players (
@@ -174,7 +174,11 @@ CREATE TABLE IF NOT EXISTS recruit_tickets (
     created_at  TEXT NOT NULL DEFAULT (datetime('now')),
     closed_at   TEXT,
     waiting_since TEXT,                           -- put on the waitlist at
-    reminded_at TEXT                              -- staff last reminded of the waitlisted player at
+    reminded_at TEXT,                             -- staff last reminded of the waitlisted player at
+    kind        TEXT NOT NULL DEFAULT 'join',     -- join (recruitment) | transfer (from one guild to another)
+    from_role   INTEGER,                          -- transfer: guild the member leaves
+    from_ok_by  INTEGER,                          -- transfer: who agreed for the guild the member leaves
+    to_ok_by    INTEGER                           -- transfer: who agreed for the guild the member joins
 );
 CREATE INDEX IF NOT EXISTS recruit_tickets_user ON recruit_tickets (user_id, status);
 
@@ -226,6 +230,11 @@ class Database:
                 add_column(conn, "recruit_tickets", "reminded_at", "TEXT")
             if current < 3:
                 add_column(conn, "guild_posts", "channel_id", "INTEGER")
+            if current < 4:
+                add_column(conn, "recruit_tickets", "kind", "TEXT NOT NULL DEFAULT 'join'")
+                add_column(conn, "recruit_tickets", "from_role", "INTEGER")
+                add_column(conn, "recruit_tickets", "from_ok_by", "INTEGER")
+                add_column(conn, "recruit_tickets", "to_ok_by", "INTEGER")
             if current < SCHEMA_VERSION:
                 conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             self._conn = conn

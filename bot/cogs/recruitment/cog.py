@@ -24,11 +24,18 @@ from ...services.collection import GameError
 from ...services.guild_forum import ForumPost, GuildCard, channel_name, make_cards, norm, select_posts
 from ...ui import format as ui
 from .._common import bot_of, staff_only
-from .common import OPEN_STATUSES, alliance_guilds, change_roles, rcfg, role_ids, role_of
+from .common import (OPEN_STATUSES, alliance_guilds, can_manage, change_roles, guild_by_role, rcfg, role_ids,
+                     role_of)
 from .panel import PANEL_KEY, CardNav, RequestView, WelcomeView, panel_content
 from .tickets import SendSelect, TicketButton, remind_waitlist, status_text
+from .transfer import TransferButton, transfer_now
 
 log = logging.getLogger(__name__)
+
+
+async def guild_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+    return [app_commands.Choice(name=g.name[:100], value=str(g.role)) for g in alliance_guilds(bot_of(interaction))
+            if norm(current) in norm(g.name)][:25]
 
 
 def setup_warnings(bot, server: discord.Guild) -> list[str]:
@@ -80,11 +87,11 @@ class Recruitment(commands.Cog):
     async def cog_load(self) -> None:
         self.bot.add_view(RequestView())
         self.bot.add_view(WelcomeView())
-        self.bot.add_dynamic_items(SendSelect, TicketButton, CardNav)
+        self.bot.add_dynamic_items(SendSelect, TicketButton, TransferButton, CardNav)
         await self.load_guilds()          # the guilds saved last time, until the forum is read
 
     async def cog_unload(self) -> None:
-        self.bot.remove_dynamic_items(SendSelect, TicketButton, CardNav)
+        self.bot.remove_dynamic_items(SendSelect, TicketButton, TransferButton, CardNav)
         self.waitlist_loop.cancel()
         if self._pending is not None:
             self._pending.cancel()
@@ -419,6 +426,20 @@ class Recruitment(commands.Cog):
         await interaction.followup.send("\n".join(notes)[:2000], ephemeral=True,
                                         allowed_mentions=discord.AllowedMentions.none())
 
+    @recrutement.command(name="transferer", description="Transférer un membre vers une autre guilde de l'alliance")
+    @app_commands.describe(membre="Le membre à transférer", guilde="La guilde d'arrivée")
+    @app_commands.autocomplete(guilde=guild_autocomplete)
+    async def transferer(self, interaction: discord.Interaction, membre: discord.Member, guilde: str) -> None:
+        bot = bot_of(interaction)
+        if not can_manage(bot, interaction.user):
+            raise GameError("Réservé aux admins du recrutement et au staff.")
+        target = guild_by_role(bot, int(guilde)) if guilde.isdigit() else \
+            next((g for g in alliance_guilds(bot) if norm(g.name) == norm(guilde)), None)
+        if target is None:
+            raise GameError("Guilde inconnue : choisis-la dans la liste.")
+        text = await transfer_now(bot, interaction.user, membre, target)
+        await interaction.response.send_message(text, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+
     @recrutement.command(name="tickets", description="Demandes de recrutement en cours")
     @staff_only()
     async def tickets(self, interaction: discord.Interaction) -> None:
@@ -428,7 +449,7 @@ class Recruitment(commands.Cog):
                                      OPEN_STATUSES)
         lines = []
         for row in rows:
-            ign = json.loads(row["answers"]).get("ign") or "?"
+            ign = json.loads(row["answers"]).get("ign") or await bot.display_name(row["user_id"])
             thread = f"<#{row['thread_id']}>" if row["thread_id"] else "—"
             lines.append(f"**{ign}** (<@{row['user_id']}>) · {status_text(bot, row)}\n-# {thread}")
         await interaction.response.send_message(

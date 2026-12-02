@@ -170,8 +170,8 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
             await open_form(interaction)
         interaction.response.send_modal.assert_not_awaited()
 
-        # Already a member of a guild: no form either
-        interaction = self.interaction(self.member(51, [13, 100]), server)
+        # A member of the alliance without a guild role: no form
+        interaction = self.interaction(self.member(51, [13]), server)
         interaction.response.send_modal = AsyncMock()
         with self.assertRaises(GameError):
             await open_form(interaction)
@@ -620,6 +620,118 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
 
         await self.db.execute("UPDATE recruit_tickets SET status = 'oriented', reminded_at = NULL WHERE id = ?", (tid,))
         self.assertEqual(await remind_waitlist(self.bot), 0)           # no longer waiting
+
+
+    # -- transfers ---------------------------------------------------------------------------------
+
+    def transfer_setup(self):
+        logs = self.logs_channel()
+        self.player = self.member(50, [13, 100])                                   # Member of Kanterbury
+        self.chief_k, self.officer_i = self.member(2, [21, 100]), self.member(3, [22, 200])
+        self.roles[100].members, self.roles[200].members = [self.player, self.chief_k], [self.officer_i]
+        server = self.server()
+        server.get_member.side_effect = lambda uid: {50: self.player}.get(uid)
+        self.bot.get_user = lambda uid: self.player if uid == 50 else None
+        thread = MagicMock(spec=self.discord.Thread)
+        thread.id, thread.mention = 555, "<#555>"
+        thread.send = AsyncMock(return_value=SimpleNamespace(id=556))
+        thread.add_user = AsyncMock()
+        tickets = MagicMock(spec=self.discord.TextChannel)
+        tickets.create_thread = AsyncMock(return_value=thread)
+        self.bot.cfg.recruitment.channels["tickets"] = 300
+        self.bot.get_channel = lambda cid: {300: tickets, 800: logs}.get(cid)
+        return server, thread, logs
+
+    async def transfer_ticket(self, user_id=50):
+        return await self.db.insert("INSERT INTO recruit_tickets (user_id, answers, kind, from_role, guild_role) "
+                                    "VALUES (?, '{\"reason\": \"x\"}', 'transfer', 100, 200)", (user_id,))
+
+    async def test_transfer_request_and_agreements(self):
+        from bot.cogs.recruitment.panel import open_form
+        from bot.cogs.recruitment.transfer import TransferButton, TransferModal
+        server, thread, logs = self.transfer_setup()
+
+        # The member clicks "Demander à rejoindre": the transfer form, without their own guild
+        interaction = self.interaction(self.player, server)
+        interaction.response.send_modal = AsyncMock()
+        await open_form(interaction)
+        modal = interaction.response.send_modal.await_args.args[0]
+        self.assertIsInstance(modal, TransferModal)
+        self.assertEqual([o.label for o in modal.target.options], ["Invaders"])
+
+        # Sent: a private ticket with the admins and the chiefs of both guilds
+        modal.target._values = ["200"]
+        modal.reason._value = "Je joue surtout le soir"
+        interaction = self.interaction(self.player, server)
+        interaction.response.defer = AsyncMock()
+        await modal.on_submit(interaction)
+        ticket = await self.db.fetchone("SELECT * FROM recruit_tickets WHERE user_id = 50")
+        self.assertEqual((ticket["kind"], ticket["from_role"], ticket["guild_role"], ticket["status"]),
+                         ("transfer", 100, 200, "open"))
+        sent = thread.send.await_args
+        self.assertIn("<@&20> <@2> <@3> Demande de transfert de <@50> : **Kanterbury** → **Invaders**.",
+                      sent.kwargs["content"])
+        self.assertEqual([u.id for u in sent.kwargs["allowed_mentions"].users], [2, 3])
+        self.assertEqual({call.args[0].id for call in thread.add_user.await_args_list}, {2, 3})
+        self.assertIn("demande un transfert **Kanterbury** → **Invaders**", logs.send.await_args.args[0])
+        tid = ticket["id"]
+
+        # The Invaders officer cannot agree for Kanterbury
+        wrong = self.interaction(self.officer_i, server)
+        await TransferButton("from", tid).callback(wrong)
+        self.assertIn("**Kanterbury**", wrong.response.send_message.await_args.args[0])
+
+        # Kanterbury agrees: still waiting for Invaders
+        await TransferButton("from", tid).callback(self.interaction(self.chief_k, server))
+        ticket = await self.db.fetchone("SELECT * FROM recruit_tickets WHERE id = ?", (tid,))
+        self.assertEqual((ticket["from_ok_by"], ticket["to_ok_by"], ticket["status"]), (2, None, "open"))
+
+        # Invaders agrees: roles swapped, DM, ticket closed
+        done = self.interaction(self.officer_i, server)
+        await TransferButton("to", tid).callback(done)
+        self.assertEqual({r.id for r in self.player.roles}, {13, 200})
+        ticket = await self.db.fetchone("SELECT * FROM recruit_tickets WHERE id = ?", (tid,))
+        self.assertEqual(ticket["status"], "accepted")
+        self.assertIn("**Invaders**", self.player.send.await_args.args[0])
+        done.channel.edit.assert_awaited_with(archived=True, locked=True)
+
+    async def test_transfer_admin_alone_and_refusal(self):
+        from bot.cogs.recruitment.transfer import TransferButton
+        server, _, _ = self.transfer_setup()
+        tid = await self.transfer_ticket()
+        await TransferButton("to", tid).callback(self.interaction(self.member(1, [20]), server))     # admin
+        self.assertEqual({r.id for r in self.player.roles}, {13, 200})
+        self.assertEqual((await self.db.fetchone("SELECT status FROM recruit_tickets WHERE id = ?", (tid,)))["status"],
+                         "accepted")
+
+        tid = await self.transfer_ticket()
+        stranger = self.interaction(self.member(9, [13]), server)
+        await TransferButton("refuse", tid).callback(stranger)
+        self.assertIn("Seuls les chefs", stranger.response.send_message.await_args.args[0])
+        await TransferButton("refuse", tid).callback(self.interaction(self.officer_i, server))
+        self.assertEqual((await self.db.fetchone("SELECT status FROM recruit_tickets WHERE id = ?", (tid,)))["status"],
+                         "refused")
+        self.assertIn("transfert n'a pas été acceptée", self.player.send.await_args.args[0])
+
+    async def test_staff_transfer_command(self):
+        from bot.cogs.recruitment.cog import Recruitment
+        from bot.services.collection import GameError
+        server, _, logs = self.transfer_setup()
+        self.player.guild = server
+        tid = await self.transfer_ticket()                                       # a request still open
+
+        with self.assertRaises(GameError):                                       # a plain member cannot
+            await Recruitment.transferer.callback(self.cog, self.interaction(self.member(9, []), server),
+                                                  self.player, "200")
+        interaction = self.interaction(self.member(1, [20]), server)
+        await Recruitment.transferer.callback(self.cog, interaction, self.player, "200")
+        self.assertEqual({r.id for r in self.player.roles}, {13, 200})
+        self.assertIn("passe de **Kanterbury** à **Invaders**", interaction.response.send_message.await_args.args[0])
+        self.assertIn("🛠️ <@1> transfère <@50> : **Kanterbury** → **Invaders**.", logs.send.await_args.args[0])
+        self.assertEqual((await self.db.fetchone("SELECT status FROM recruit_tickets WHERE id = ?", (tid,)))["status"],
+                         "accepted")
+        with self.assertRaises(GameError):                                       # already there
+            await Recruitment.transferer.callback(self.cog, interaction, self.player, "200")
 
 
 if __name__ == "__main__":

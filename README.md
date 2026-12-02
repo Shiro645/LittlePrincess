@@ -221,7 +221,7 @@ Slash commands are in French (they are what players type).
 | `/admin donner·retirer` | **Staff**: give / take gems, gold, hero and weapon tickets |
 | `/admin heros·heros-retirer·arme·arme-retirer·xp` | **Staff**: give / remove a hero or weapon (stars, level), give account XP |
 | `/admin reset·boss-lancer·boss-terminer·annonce` | **Staff**: wipe a player, boss control, re-post the changelog |
-| `/recrutement installer·tickets` | **Staff**: post the alliance recruitment button, list open requests |
+| `/recrutement installer·tickets·transferer` | **Staff**: post the alliance recruitment button, list open requests, move a member to another guild |
 
 ## Alliance recruitment
 
@@ -261,7 +261,13 @@ Slash commands are in French (they are what players type).
    - **Refuser** — DM, *Pending* removed, ticket closed;
    - **Valider** (admins, or a leader/officer who has that guild's role) — *Pending* and *Recruit* removed,
      *Member* + guild role given, welcome DM, ticket closed.
-6. DM texts are editable in `/config` → ✉️ Recrutement : messages (`{guild}` = guild name). Buttons keep working
+6. **Transfers**: a member who already has a guild role clicks the same **Demander à rejoindre** button and gets
+   a transfer form (target guild + reason). It opens a private ticket with the recruitment admins and the leaders
+   and officers of both guilds (pinged). **Accord départ** (a leader/officer of the guild left) and **Accord
+   arrivée** (one of the guild joined) are both needed — or a single click from a recruitment admin. Then the bot
+   swaps the guild roles and sends the « transfert validé » DM. **Refuser** (chiefs of either guild, admins) sends
+   the « transfert refusé » DM. The staff can also move a member at once: `/recrutement transferer membre guilde`.
+7. DM texts are editable in `/config` → ✉️ Recrutement : messages (`{guild}` = guild name). Buttons keep working
    after a restart.
 
 ## Game rules

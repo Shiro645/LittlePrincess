@@ -348,7 +348,9 @@
       "oriented": "Bonne nouvelle ! Ta demande a été étudiée : tu es orienté vers la guilde **{guild}**.\nCherche-la en jeu avec ce nom exact et envoie ta demande d'adhésion. Un chef ou un officier la validera.",
       "waitlist": "Merci pour ta demande ! Toutes nos guildes sont pleines pour le moment : tu es sur liste d'attente. On te prévient dès qu'une place se libère.",
       "refused": "Merci pour ta demande. Malheureusement, nous ne pouvons pas l'accepter pour le moment.",
-      "accepted": "Bienvenue dans la guilde **{guild}** ! Tu as maintenant accès aux salons de l'alliance. Bon jeu !"
+      "accepted": "Bienvenue dans la guilde **{guild}** ! Tu as maintenant accès aux salons de l'alliance. Bon jeu !",
+      "transfer_accepted": "Ton transfert est validé : tu passes dans la guilde **{guild}** ! Quitte ton ancienne guilde en jeu, puis envoie ta demande d'adhésion à **{guild}** avec ce nom exact.",
+      "transfer_refused": "Ta demande de transfert n'a pas été acceptée pour le moment : tu restes dans ta guilde actuelle."
     }
   },
   "update": {

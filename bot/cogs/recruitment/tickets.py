@@ -26,6 +26,9 @@ ANSWERS = (("ign", "Pseudo en jeu"), ("level", "Niveau du compte"), ("power", "P
 
 
 def status_text(bot, ticket) -> str:
+    if ticket["kind"] == "transfer":
+        from .transfer import transfer_status      # (transfer.py imports this module)
+        return transfer_status(bot, ticket)
     who = f" par <@{ticket['handled_by']}>" if ticket["handled_by"] else ""
     guild = guild_by_role(bot, ticket["guild_role"])
     name = f"**{guild.name}**" if guild else "?"
@@ -39,6 +42,9 @@ def status_text(bot, ticket) -> str:
 
 
 def ticket_embed(bot, ticket, member: Optional[discord.Member]) -> discord.Embed:
+    if ticket["kind"] == "transfer":
+        from .transfer import transfer_embed
+        return transfer_embed(bot, ticket, member)
     answers = json.loads(ticket["answers"])
     e = discord.Embed(title=f"📨 Demande de {answers.get('ign') or '?'}",
                       color=discord.Color(STATUS_COLOR.get(ticket["status"], 0x5865F2)))
@@ -60,6 +66,9 @@ def ticket_embed(bot, ticket, member: Optional[discord.Member]) -> discord.Embed
 
 
 def ticket_view(bot, ticket, server: Optional[discord.Guild]) -> Optional[discord.ui.View]:
+    if ticket["kind"] == "transfer":
+        from .transfer import transfer_view
+        return transfer_view(bot, ticket)
     if ticket["status"] not in OPEN_STATUSES:
         return None
     view = BaseView(timeout=None)

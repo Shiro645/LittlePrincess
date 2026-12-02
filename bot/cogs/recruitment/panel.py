@@ -13,6 +13,7 @@ from ...ui.views import BaseView, show_error
 from .._common import bot_of
 from .common import alliance_guilds, open_ticket, rcfg, role_of
 from .form import RequestModal
+from .transfer import TransferModal, current_guild
 
 
 REQUEST_ID = "lp:rec:request"
@@ -51,7 +52,9 @@ def panel_view(cards: list[GuildCard], index: int, timeout: Optional[float] = No
 def panel_content(bot, server: Optional[discord.Guild]) -> dict:
     """The public panel: the request text, then the first guild."""
     cards = alliance_guilds(bot)
-    embeds = [ui.embed(bot.cfg, "📝 Demande pour rejoindre une guilde", rcfg(bot).messages.request_panel)]
+    intro = ui.embed(bot.cfg, "📝 Demande pour rejoindre une guilde", rcfg(bot).messages.request_panel)
+    intro.set_footer(text="Déjà dans une guilde de l'alliance ? Le même bouton sert à demander un transfert.")
+    embeds = [intro]
     if cards:
         embeds.append(card_embed(bot, cards[0], 0, len(cards), server))
     return {"embeds": embeds, "view": panel_view(cards, 0)}
@@ -82,12 +85,19 @@ async def open_form(interaction: discord.Interaction) -> None:
         raise GameError("Le recrutement est fermé pour le moment.")
     if not isinstance(member, discord.Member) or interaction.guild is None:
         return
-    if role_of(interaction.guild, cfg.roles.member) in member.roles:
-        raise GameError("Tu fais déjà partie d'une guilde de l'alliance.")
     if await open_ticket(bot, member.id):
-        raise GameError("Tu as déjà une demande en cours : un admin va te répondre en MP.")
+        raise GameError("Tu as déjà une demande en cours : tu recevras la réponse en MP.")
+    current = current_guild(bot, member)
+    if current is None and role_of(interaction.guild, cfg.roles.member) in member.roles:
+        raise GameError("Tu fais partie de l'alliance mais sans rôle de guilde : contacte un admin du recrutement.")
     if not isinstance(bot.get_channel(int(cfg.channels.tickets or 0)), discord.TextChannel):
         raise GameError("Le recrutement n'est pas encore configuré (salon des tickets) : préviens un admin.")
+    if current is not None:                   # already in a guild: this is a transfer request
+        targets = [g for g in alliance_guilds(bot) if g.role != current.role]
+        if not targets:
+            raise GameError("Il n'y a pas d'autre guilde dans l'alliance pour le moment.")
+        await interaction.response.send_modal(TransferModal(current, targets))
+        return
     await interaction.response.send_modal(RequestModal([c.name for c in alliance_guilds(bot)]))
 
 
