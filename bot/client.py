@@ -110,9 +110,11 @@ class Tree(app_commands.CommandTree):
 
 
 class LittlePrincess(commands.Bot):
-    def __init__(self, app: AppContext, guild_id: Optional[int]):
+    def __init__(self, app: AppContext, guild_id: Optional[int], message_content: bool = True):
         intents = discord.Intents.default()
         intents.members = True
+        # Reads the text of the guild forum posts (recruitment). Privileged: see __main__ if it is refused.
+        intents.message_content = message_content
         super().__init__(command_prefix=commands.when_mentioned, intents=intents, help_command=None, tree_cls=Tree)
         self.app = app
         self.guild_id = guild_id

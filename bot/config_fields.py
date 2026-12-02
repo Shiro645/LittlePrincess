@@ -98,7 +98,7 @@ class Field:
     max: Optional[float] = None
     help: str = ""
     choices: tuple[tuple[str, Any], ...] = ()   # choice: (label, value)
-    item: str = ""      # list: "text" or "element"; table: what a line is
+    item: str = ""      # list: "text" or "element"; table: what a line is; channel: "forum" for a forum
     max_items: int = 25
 
     @property
@@ -357,6 +357,10 @@ FIELDS: list[Field] = [
        min=None),
     _f("recruitment.channels.tickets", "recruitment", "Salon des tickets", "channel",
        "Chaque demande y ouvre un fil privé pour le staff. Le bot doit pouvoir y créer des fils privés.", min=None),
+    _f("recruitment.channels.forum", "recruitment", "Forum des guildes", "channel",
+       "Un post par guilde : titre = nom de la guilde (le même que dans 🏰 Guildes de l'alliance), texte = "
+       "présentation, tags = style. « Places : 30 » dans le texte donne le nombre de places. Il faut activer "
+       "*Message Content Intent* dans le Developer Portal pour que le bot lise le texte.", min=None, item="forum"),
     _f("recruitment.roles.pending", "recruitment", "Rôle « En attente »", "role",
        "Donné quand le joueur envoie le formulaire, retiré à la validation ou au refus.", min=None),
     _f("recruitment.roles.recruit", "recruitment", "Rôle « Recrue »", "role",

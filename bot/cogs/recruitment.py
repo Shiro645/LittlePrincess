@@ -1,7 +1,9 @@
-"""Alliance recruitment: request button and form, private ticket, orientation and validation.
+"""Alliance recruitment: guild presentations, request form, private ticket, orientation and validation.
 
 Flow:
-1. #demande-de-guilde: "Demander à rejoindre" opens the form (in-game name, level, power, availability, wanted guild).
+1. #demande-de-guilde: a panel shows the guilds read from the guild forum (one post per guild: title, body, tags),
+   with "<" / ">" to browse them (each player browses a private copy) and "Demander à rejoindre", which opens the
+   form (in-game name, level, power, availability, wanted guild picked in a menu).
 2. Sending the form gives the Pending role and opens a private thread in #tickets-de-demande with the player's
    card, mentioning the admins.
 3. In the ticket: "Envoyer vers : [guilde]" (DM with the exact guild name), "Liste d'attente" (DM), "Refuser"
@@ -9,12 +11,14 @@ Flow:
 4. "Valider" (admins, or a leader/officer of that guild): Pending and Recruit removed, Member + guild role
    given, welcome DM, ticket closed.
 
-Every button keeps working after a restart: the static panels use fixed custom ids and the ticket controls
-are DynamicItems that carry the ticket id.
+Every button keeps working after a restart: the request button uses a fixed custom id, the "<" / ">" buttons
+and the ticket controls are DynamicItems that carry the guild index or the ticket id. The public panel is redrawn
+when a forum post is created, edited, retagged or deleted.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import Optional
@@ -24,6 +28,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from ..services.collection import GameError
+from ..services.guild_forum import ForumPost, ForumScan, GuildCard, build_cards, capacity_of, norm
 from ..ui import format as ui
 from ._common import bot_of, staff_only
 
@@ -31,6 +36,9 @@ log = logging.getLogger(__name__)
 
 REQUEST_ID = "lp:rec:request"
 WELCOME_ID = "lp:rec:welcome"      # former first panel (#bienvenue), kept so old messages still work
+POSITION_ID = "lp:rec:pos"
+PANEL_KEY = "recruit_panel"        # meta: "channel_id:message_id" of the public panel
+NO_PREFERENCE = ("__none__", "Aucune préférence")
 OPEN_STATUSES = ("open", "oriented", "waiting")
 STATUS_COLOR = {"open": 0x5865F2, "oriented": 0xFEE75C, "waiting": 0xEB9F45, "accepted": 0x57F287, "refused": 0xED4245}
 ANSWERS = (("ign", "Pseudo en jeu"), ("level", "Niveau du compte"), ("power", "Puissance"),
@@ -66,6 +74,18 @@ def fill(text: str, **values: str) -> str:
     for key, value in values.items():
         text = text.replace("{" + key + "}", value)
     return text
+
+
+def guild_scan(bot) -> ForumScan:
+    """Guilds to present (forum posts matched with /config), or every /config guild without a forum."""
+    cog = bot.get_cog("Recruitment")
+    return cog.scan() if cog else build_cards(alliance_guilds(bot), None)
+
+
+def guild_capacity(bot, guild: dict) -> int:
+    """Places of a guild: read in its forum post, else from /config."""
+    card = next((c for c in guild_scan(bot).cards if c.role == int(guild["role"])), None)
+    return card.capacity if card else capacity_of(guild)
 
 
 def members_count(server: discord.Guild, guild: dict) -> int:
@@ -161,7 +181,7 @@ def ticket_view(bot, ticket, server: Optional[discord.Guild]) -> Optional[discor
     if ticket["status"] not in OPEN_STATUSES:
         return None
     view = GuardedView(timeout=None)
-    guilds = alliance_guilds(bot)
+    guilds = [{**g, "capacity": guild_capacity(bot, g)} for g in alliance_guilds(bot)]
     if guilds:
         view.add_item(SendSelect(ticket["id"], guilds, server, ticket["guild_role"]))
     view.add_item(TicketButton("wait", ticket["id"]))
@@ -218,6 +238,55 @@ async def close_thread(channel) -> None:
 #  Public panel (#demande-de-guilde)
 # ---------------------------------------------------------------------------
 
+def card_embed(bot, card: GuildCard, index: int, total: int, server: Optional[discord.Guild]) -> discord.Embed:
+    """A guild presentation: post title, post body, post tags and places."""
+    e = ui.embed(bot.cfg, f"🏰 {card.title or card.name}"[:256], card.description[:4096])
+    if card.tags:
+        e.add_field(name="Style", value=" · ".join(card.tags)[:1024])
+    role = role_of(server, card.role) if server else None
+    e.add_field(name="Places", value=f"{len(role.members)}/{card.capacity} membres" if role else f"{card.capacity} places")
+    if total > 1:
+        e.set_footer(text=f"Guilde {index + 1}/{total}")
+    return e
+
+
+def panel_view(cards: list[GuildCard], index: int, timeout: Optional[float] = None) -> discord.ui.View:
+    """"<" [n/total] ">" then "Demander à rejoindre"."""
+    view = GuardedView(timeout=timeout)
+    total = len(cards)
+    if total > 1:
+        view.add_item(CardNav("p", (index - 1) % total))
+        view.add_item(discord.ui.Button(label=f"{index + 1}/{total}", disabled=True, row=0, custom_id=POSITION_ID))
+        view.add_item(CardNav("n", (index + 1) % total))
+    view.add_item(RequestButton(row=1))
+    return view
+
+
+def panel_content(bot, server: Optional[discord.Guild]) -> dict:
+    """The public panel: the request text, then the first guild."""
+    cards = guild_scan(bot).cards
+    embeds = [ui.embed(bot.cfg, "📝 Demande pour rejoindre une guilde", rcfg(bot).messages.request_panel)]
+    if cards:
+        embeds.append(card_embed(bot, cards[0], 0, len(cards), server))
+    return {"embeds": embeds, "view": panel_view(cards, 0)}
+
+
+async def show_card(interaction: discord.Interaction, index: int) -> None:
+    """From the public panel: open a private copy on that guild. From a private copy: move it."""
+    bot = bot_of(interaction)
+    cards = guild_scan(bot).cards
+    if not cards:
+        raise GameError("Aucune guilde à afficher pour le moment.")
+    index %= len(cards)
+    embed = card_embed(bot, cards[index], index, len(cards), interaction.guild)
+    view = panel_view(cards, index, timeout=900)
+    message = interaction.message
+    if message is not None and message.flags.ephemeral:
+        await interaction.response.edit_message(embed=embed, view=view)
+    else:
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+
 async def open_form(interaction: discord.Interaction) -> None:
     """Open the request form, unless the player cannot apply right now."""
     bot = bot_of(interaction)
@@ -233,18 +302,43 @@ async def open_form(interaction: discord.Interaction) -> None:
         raise GameError("Tu as déjà une demande en cours : un admin va te répondre en MP.")
     if not isinstance(bot.get_channel(int(cfg.channels.tickets or 0)), discord.TextChannel):
         raise GameError("Le recrutement n'est pas encore configuré (salon des tickets) : préviens un admin.")
-    names = ", ".join(g["name"] for g in alliance_guilds(bot))
-    await interaction.response.send_modal(RequestModal(names))
+    await interaction.response.send_modal(RequestModal([c.name for c in guild_scan(bot).cards]))
+
+
+class RequestButton(discord.ui.Button):
+    def __init__(self, row: Optional[int] = None):
+        super().__init__(label="Demander à rejoindre", emoji="📝", style=discord.ButtonStyle.primary,
+                         custom_id=REQUEST_ID, row=row)
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await open_form(interaction)
+
+
+class CardNav(discord.ui.DynamicItem[discord.ui.Button], template=r"lp:rec:card:(?P<dir>[pn]):(?P<idx>\d+)"):
+    """"<" or ">": the custom id carries the index of the guild to show."""
+
+    def __init__(self, direction: str, index: int):
+        super().__init__(discord.ui.Button(label="<" if direction == "p" else ">", style=discord.ButtonStyle.secondary,
+                                           row=0, custom_id=f"lp:rec:card:{direction}:{index}"))
+        self.direction, self.index = direction, index
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Button, match):
+        return cls(match["dir"], int(match["idx"]))
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        try:
+            await show_card(interaction, self.index)
+        except Exception as exc:     # dynamic items only log their errors: show them to the user
+            await report(interaction, exc)
 
 
 class RequestView(GuardedView):
+    """Answers the request button on every message (public panel, private copies, panels posted before)."""
+
     def __init__(self):
         super().__init__(timeout=None)
-
-    @discord.ui.button(label="Demander à rejoindre", emoji="📝", style=discord.ButtonStyle.primary,
-                       custom_id=REQUEST_ID)
-    async def request(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        await open_form(interaction)
+        self.add_item(RequestButton())
 
 
 class WelcomeView(GuardedView):
@@ -260,17 +354,28 @@ class WelcomeView(GuardedView):
 
 
 class RequestModal(discord.ui.Modal, title="Demande pour rejoindre une guilde"):
-    def __init__(self, guild_names: str):
+    def __init__(self, guild_names: list[str]):
         super().__init__(timeout=900)
         self.ign = discord.ui.TextInput(label="Pseudo en jeu", max_length=32)
         self.level = discord.ui.TextInput(label="Niveau du compte", max_length=10, placeholder="Ex. 78")
         self.power = discord.ui.TextInput(label="Puissance", max_length=20, placeholder="Ex. 420 000")
         self.availability = discord.ui.TextInput(label="Disponibilités", style=discord.TextStyle.paragraph,
                                                  max_length=300, placeholder="Ex. tous les soirs après 20 h")
-        self.wanted = discord.ui.TextInput(label="Guilde souhaitée", max_length=50, required=False,
-                                           placeholder=(guild_names or "Peu importe")[:100])
-        for item in (self.ign, self.level, self.power, self.availability, self.wanted):
+        for item in (self.ign, self.level, self.power, self.availability):
             self.add_item(item)
+        self.wanted: Optional[discord.ui.Select] = None
+        if guild_names:
+            options = [discord.SelectOption(label=NO_PREFERENCE[1], value=NO_PREFERENCE[0], emoji="🤷")]
+            options += [discord.SelectOption(label=name[:100], value=name[:100], emoji="🏰") for name in guild_names[:24]]
+            self.wanted = discord.ui.Select(placeholder="Choisir une guilde (facultatif)…", options=options,
+                                            required=False)
+            self.add_item(discord.ui.Label(text="Guilde souhaitée", component=self.wanted))
+
+    def wanted_guild(self) -> str:
+        if self.wanted is None:
+            return ""
+        choice = self.wanted.values[0] if self.wanted.values else NO_PREFERENCE[0]
+        return NO_PREFERENCE[1] if choice == NO_PREFERENCE[0] else choice
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
         await report(interaction, error)
@@ -289,7 +394,7 @@ class RequestModal(discord.ui.Modal, title="Demande pour rejoindre une guilde"):
             await interaction.followup.send("❌ Le salon des tickets n'est pas configuré.", ephemeral=True)
             return
         answers = {"ign": self.ign.value.strip(), "level": self.level.value.strip(), "power": self.power.value.strip(),
-                   "availability": self.availability.value.strip(), "wanted": self.wanted.value.strip()}
+                   "availability": self.availability.value.strip(), "wanted": self.wanted_guild()}
         if isinstance(member, discord.Member):
             error = await change_roles(member, [role_of(server, cfg.roles.pending)], [], "Recrutement : demande envoyée")
             if error:
@@ -499,16 +604,134 @@ class Recruitment(commands.Cog):
 
     def __init__(self, bot):
         self.bot = bot
+        self.posts: Optional[list[ForumPost]] = None    # posts of the guild forum, None = not read
+        self.posts_forum = 0                              # forum they were read from
+        self.forum_problem = ""
+        self._lock = asyncio.Lock()
+        self._pending: Optional[asyncio.Task] = None
 
     async def cog_load(self) -> None:
         self.bot.add_view(RequestView())
         self.bot.add_view(WelcomeView())
-        self.bot.add_dynamic_items(SendSelect, TicketButton)
+        self.bot.add_dynamic_items(SendSelect, TicketButton, CardNav)
 
     async def cog_unload(self) -> None:
-        self.bot.remove_dynamic_items(SendSelect, TicketButton)
+        self.bot.remove_dynamic_items(SendSelect, TicketButton, CardNav)
+        if self._pending is not None:
+            self._pending.cancel()
 
-    @recrutement.command(name="installer", description="Poster le bouton « Demander à rejoindre » dans le salon des demandes")
+    # -- guild forum ----------------------------------------------------------
+
+    def forum_id(self) -> int:
+        return int(rcfg(self.bot).channels.get("forum") or 0)
+
+    def scan(self) -> ForumScan:
+        guilds = alliance_guilds(self.bot)
+        forum_id = self.forum_id()
+        if forum_id and self.posts_forum != forum_id:
+            if self._pending is None or self._pending.done():
+                self.schedule_refresh(0)                  # forum just configured: read it
+            return build_cards(guilds, None)
+        return build_cards(guilds, self.posts if forum_id else None)
+
+    async def read_forum(self) -> None:
+        forum_id = self.forum_id()
+        if not forum_id:
+            self.posts, self.posts_forum, self.forum_problem = None, 0, ""
+            return
+        forum = self.bot.get_channel(forum_id)
+        if not isinstance(forum, discord.ForumChannel):
+            self.posts, self.posts_forum = None, forum_id
+            self.forum_problem = "Le forum des guildes configuré est introuvable (ou ce n'est pas un forum)"
+            return
+        names = {norm(g["name"]) for g in alliance_guilds(self.bot)}
+        threads = {thread.id: thread for thread in forum.threads}
+        try:
+            async for thread in forum.archived_threads(limit=None):
+                threads.setdefault(thread.id, thread)
+        except discord.HTTPException as exc:
+            log.warning("Cannot read the archived posts of the guild forum: %s", exc)
+        posts = []
+        for thread in threads.values():
+            body = ""
+            if norm(thread.name) in names:            # only fetch the text of posts that will be shown
+                message = thread.starter_message
+                if message is None:
+                    try:
+                        message = await thread.fetch_message(thread.id)
+                    except discord.HTTPException:
+                        message = None
+                body = message.content if message else ""
+            tags = tuple(f"{tag.emoji} {tag.name}" if tag.emoji else tag.name for tag in thread.applied_tags)
+            posts.append(ForumPost(thread.id, thread.name, body, tags))
+        self.posts, self.posts_forum, self.forum_problem = posts, forum_id, ""
+
+    async def update_panel(self) -> None:
+        """Redraw the public panel posted by /recrutement installer."""
+        raw = await self.bot.db.get_meta(PANEL_KEY) or ""
+        if ":" not in raw:
+            return
+        channel_id, message_id = (int(part) for part in raw.split(":", 1))
+        channel = self.bot.get_channel(channel_id)
+        if not isinstance(channel, (discord.TextChannel, discord.Thread)):
+            return
+        try:
+            await channel.get_partial_message(message_id).edit(**panel_content(self.bot, channel.guild))
+        except discord.NotFound:
+            await self.bot.db.set_meta(PANEL_KEY, "")
+        except discord.HTTPException as exc:
+            log.warning("Cannot update the recruitment panel: %s", exc)
+
+    async def refresh(self) -> None:
+        async with self._lock:
+            await self.read_forum()
+            await self.update_panel()
+
+    def schedule_refresh(self, delay: float = 3.0) -> None:
+        """Refresh soon; several forum events in a row give a single refresh."""
+        if self._pending is not None and not self._pending.done():
+            self._pending.cancel()
+        self._pending = asyncio.create_task(self._refresh_later(delay))
+
+    async def _refresh_later(self, delay: float) -> None:
+        await asyncio.sleep(delay)
+        try:
+            await self.refresh()
+        except Exception:
+            log.exception("Cannot refresh the recruitment guilds")
+
+    def in_forum(self, parent_id) -> bool:
+        return bool(parent_id) and int(parent_id) == self.forum_id()
+
+    @commands.Cog.listener()
+    async def on_first_ready(self) -> None:
+        if self.forum_id():
+            self.schedule_refresh(0)
+
+    @commands.Cog.listener()
+    async def on_thread_create(self, thread: discord.Thread) -> None:
+        if self.in_forum(thread.parent_id):
+            self.schedule_refresh()
+
+    @commands.Cog.listener()
+    async def on_raw_thread_update(self, payload: discord.RawThreadUpdateEvent) -> None:
+        if self.in_forum(payload.parent_id):
+            self.schedule_refresh()
+
+    @commands.Cog.listener()
+    async def on_raw_thread_delete(self, payload: discord.RawThreadDeleteEvent) -> None:
+        if self.in_forum(payload.parent_id):
+            self.schedule_refresh()
+
+    @commands.Cog.listener()
+    async def on_raw_message_edit(self, payload: discord.RawMessageUpdateEvent) -> None:
+        # The first message of a forum post has the id of the post
+        if payload.message_id == payload.channel_id and any(p.id == payload.channel_id for p in self.posts or ()):
+            self.schedule_refresh()
+
+    # -- commands ---------------------------------------------------------------
+
+    @recrutement.command(name="installer", description="Poster les guildes et le bouton « Demander à rejoindre »")
     @staff_only()
     async def installer(self, interaction: discord.Interaction) -> None:
         bot = bot_of(interaction)
@@ -522,12 +745,31 @@ class Recruitment(commands.Cog):
         channel = bot.get_channel(int(cfg.channels.request))
         if not isinstance(channel, (discord.TextChannel, discord.Thread)):
             raise GameError("Le salon des demandes configuré est introuvable.")
-        embed = ui.embed(bot.cfg, "📝 Demande pour rejoindre une guilde", cfg.messages.request_panel)
-        guilds = alliance_guilds(bot)
-        if guilds:
-            embed.add_field(name="Nos guildes", value="\n".join(f"🏰 **{g['name']}**" for g in guilds)[:1024])
-        await channel.send(embed=embed, view=RequestView())
-        await interaction.response.send_message(f"✅ Bouton posté dans {channel.mention}.", ephemeral=True)
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        async with self._lock:
+            await self.read_forum()
+        scan = self.scan()
+        message = await channel.send(**panel_content(bot, channel.guild))
+        await bot.db.set_meta(PANEL_KEY, f"{channel.id}:{message.id}")
+        notes = [f"✅ Panneau posté dans {channel.mention} ({len(scan.cards)} guilde(s))."]
+        if not self.forum_id():
+            notes.append("ℹ️ Pas de « Forum des guildes » dans `/config` → 🏰 Alliance : les guildes de `/config` "
+                         "sont affichées sans description.")
+        elif self.forum_problem:
+            notes.append(f"⚠️ {self.forum_problem} : les guildes de `/config` sont affichées sans description.")
+        else:
+            if scan.orphans:
+                notes.append("⚠️ Posts sans guilde du même nom dans `/config` (non affichés) : "
+                             + ", ".join(f"« {title} »" for title in scan.orphans))
+            if scan.missing:
+                notes.append("⚠️ Guildes de `/config` sans post dans le forum (non affichées) : "
+                             + ", ".join(f"« {name} »" for name in scan.missing))
+            if not bot.intents.message_content:
+                notes.append("⚠️ *Message Content Intent* est désactivé : le bot ne peut pas lire le texte des posts. "
+                             "Active-le dans le Discord Developer Portal (Bot → Privileged Gateway Intents), puis "
+                             "redémarre le bot.")
+        await interaction.followup.send("\n".join(notes)[:2000], ephemeral=True,
+                                        allowed_mentions=discord.AllowedMentions.none())
 
     @recrutement.command(name="tickets", description="Demandes de recrutement en cours")
     @staff_only()

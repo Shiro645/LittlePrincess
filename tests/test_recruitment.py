@@ -170,6 +170,136 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(GameError):
             await open_form(interaction)
 
+    def cog_with_posts(self, posts):
+        from bot.cogs.recruitment import Recruitment
+        cog = Recruitment(self.bot)
+        self.bot.cfg.recruitment.channels["forum"] = 900
+        cog.posts, cog.posts_forum = posts, 900
+        self.bot.get_cog = lambda name: cog if name == "Recruitment" else None
+        return cog
+
+    def server(self):
+        server = MagicMock()
+        server.get_role.side_effect = lambda rid: self.roles.get(rid)
+        return server
+
+    async def test_panel_and_private_browsing(self):
+        from bot.cogs.recruitment import panel_content, panel_view, show_card
+        from bot.services.guild_forum import ForumPost, GuildCard
+        self.cog_with_posts([ForumPost(1, "Kanterbury", "Guilde chill\nPlaces : 28", ("😌 chill",)),
+                             ForumPost(2, "Invaders", "Guilde tryhard", ("🔥 tryhard",))])
+        server = self.server()
+
+        # Public panel: request text, first guild (alphabetical), "<" n/total ">", request button
+        content = panel_content(self.bot, server)
+        self.assertEqual(len(content["embeds"]), 2)
+        self.assertEqual(content["embeds"][1].title, "🏰 Invaders")
+        ids = [getattr(child, "item", child).custom_id for child in content["view"].children]
+        self.assertEqual(ids, ["lp:rec:card:p:1", "lp:rec:pos", "lp:rec:card:n:1", "lp:rec:request"])
+
+        # ">" on the public panel: a private copy, the public message is not touched
+        public = self.interaction(self.member(50, []), server)
+        public.message = MagicMock()
+        public.message.flags.ephemeral = False
+        await show_card(public, 1)
+        kwargs = public.response.send_message.await_args.kwargs
+        self.assertTrue(kwargs["ephemeral"])
+        self.assertEqual(kwargs["embed"].title, "🏰 Kanterbury")
+        self.assertEqual(kwargs["embed"].description, "Guilde chill\nPlaces : 28")
+        fields = {f.name: f.value for f in kwargs["embed"].fields}
+        self.assertEqual((fields["Style"], fields["Places"]), ("😌 chill", "0/28 membres"))
+        public.response.edit_message.assert_not_awaited()
+
+        # ">" on the private copy: it moves in place, and wraps around
+        private = self.interaction(self.member(50, []), server)
+        private.message = MagicMock()
+        private.message.flags.ephemeral = True
+        await show_card(private, 2)
+        self.assertEqual(private.response.edit_message.await_args.kwargs["embed"].title, "🏰 Invaders")
+
+        # A single guild: no arrows
+        single = panel_view([GuildCard("Kanterbury", 100, 30)], 0)
+        self.assertEqual([child.custom_id for child in single.children], ["lp:rec:request"])
+
+    async def test_places_from_the_forum_in_the_ticket_menu(self):
+        from bot.cogs.recruitment import ticket_view
+        from bot.services.guild_forum import ForumPost
+        self.cog_with_posts([ForumPost(1, "Kanterbury", "Places : 28")])
+        ticket = await self.db.fetchone("SELECT * FROM recruit_tickets WHERE id = ?", (await self.new_ticket(),))
+        options = ticket_view(self.bot, ticket, self.server()).children[0].item.options
+        # Kanterbury: 28 places in its post; Invaders has no post: 30 from /config
+        self.assertEqual([o.description for o in options], ["0/28 membres", "0/30 membres"])
+
+    def test_form_guild_menu(self):
+        from bot.cogs.recruitment import RequestModal
+        modal = RequestModal(["Invaders", "Kanterbury"])
+        components = modal.to_dict()["components"]
+        self.assertEqual(len(components), 5)
+        menu = components[4]
+        self.assertEqual((menu["type"], menu["label"]), (18, "Guilde souhaitée"))
+        self.assertEqual([o["label"] for o in menu["component"]["options"]],
+                         ["Aucune préférence", "Invaders", "Kanterbury"])
+        self.assertFalse(menu["component"]["required"])
+        self.assertEqual(modal.wanted_guild(), "Aucune préférence")        # nothing picked
+        modal.wanted._values = ["Kanterbury"]
+        self.assertEqual(modal.wanted_guild(), "Kanterbury")
+        modal.wanted._values = ["__none__"]
+        self.assertEqual(modal.wanted_guild(), "Aucune préférence")
+        no_guild = RequestModal([])
+        self.assertEqual((len(no_guild.to_dict()["components"]), no_guild.wanted_guild()), (4, ""))
+
+    async def test_read_forum(self):
+        from bot.cogs.recruitment import Recruitment
+        cog = Recruitment(self.bot)
+        self.bot.cfg.recruitment.channels["forum"] = 900
+
+        def post(post_id, name, body, tags):
+            thread = MagicMock(spec=self.discord.Thread)
+            thread.id, thread.name, thread.starter_message = post_id, name, None
+            thread.applied_tags = [SimpleNamespace(name=n, emoji=e) for n, e in tags]
+            thread.fetch_message = AsyncMock(return_value=SimpleNamespace(content=body))
+            return thread
+
+        active = post(1, "Kanterbury", "Guilde chill\nPlaces : 28", [("chill", "😌")])
+        archived = post(2, "Invaders", "Guilde tryhard", [("tryhard", None)])
+        rules = post(3, "Règles", "À lire", [])
+        forum = MagicMock(spec=self.discord.ForumChannel)
+        forum.threads = [active, rules]
+
+        async def archived_threads(limit=None):
+            yield archived
+
+        forum.archived_threads = archived_threads
+        self.bot.get_channel = lambda cid: forum if cid == 900 else None
+        await cog.read_forum()
+        scan = cog.scan()
+        self.assertEqual([(c.name, c.capacity, c.tags) for c in scan.cards],
+                         [("Invaders", 30, ("tryhard",)), ("Kanterbury", 28, ("😌 chill",))])
+        self.assertEqual(scan.orphans, ["Règles"])
+        rules.fetch_message.assert_not_awaited()          # the text of posts not shown is not fetched
+
+        # Forum missing: back to the /config guilds, without description
+        self.bot.get_channel = lambda cid: None
+        await cog.read_forum()
+        self.assertTrue(cog.forum_problem)
+        self.assertEqual([c.description for c in cog.scan().cards], ["", ""])
+
+    async def test_public_panel_redrawn(self):
+        from bot.services.guild_forum import ForumPost
+        cog = self.cog_with_posts([ForumPost(1, "Kanterbury", "Guilde chill")])
+        message = MagicMock()
+        message.edit = AsyncMock()
+        channel = MagicMock(spec=self.discord.TextChannel)
+        channel.guild = self.server()
+        channel.get_partial_message.return_value = message
+        self.bot.get_channel = lambda cid: channel if cid == 700 else None
+        await cog.update_panel()                                   # nothing posted yet: nothing to do
+        message.edit.assert_not_awaited()
+        await self.db.set_meta("recruit_panel", "700:42")
+        await cog.update_panel()
+        channel.get_partial_message.assert_called_with(42)
+        self.assertEqual(message.edit.await_args.kwargs["embeds"][1].title, "🏰 Kanterbury")
+
     async def test_refuse_removes_pending(self):
         from bot.cogs.recruitment import TicketButton
         tid = await self.new_ticket()

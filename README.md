@@ -51,7 +51,7 @@ The bot talks to players in **French**; the code and this documentation are in E
 3. **Bot** tab:
    - **Reset Token** → copy the token: it is the bot's password and goes into `DISCORD_TOKEN`. Never share it.
    - Untick **Public Bot** (nobody else can add it).
-   - **Privileged Gateway Intents**: enable **Server Members Intent**, then **Save Changes**. Leave *Presence* and *Message Content* disabled: the bot only uses slash commands.
+   - **Privileged Gateway Intents**: enable **Server Members Intent** and **Message Content Intent**, then **Save Changes**. Leave *Presence* disabled. *Message Content* lets the bot read the guild forum posts (recruitment); without it the bot still starts, but shows the guilds without their description.
 4. Invite the bot with this link (replace `APPLICATION_ID` with the ID shown in **General Information**):
 
    ```
@@ -219,19 +219,28 @@ Slash commands are in French (they are what players type).
 
 ## Alliance recruitment
 
-1. `/config` → 🏰 **Alliance**: pick the channels (requests, tickets), the roles (Pending, Recruit, Member,
-   recruitment admins, guild leaders and officers), then add each guild (its role, exact in-game name, places).
-2. `/recrutement installer` posts the button in the requests channel.
-3. A player clicks **Demander à rejoindre** and fills the form (in-game name, level, power, availability,
-   wanted guild). Sending it gives *Pending*. The bot does not give *Recruit*: give it on arrival (Discord
+1. `/config` → 🏰 **Alliance**: pick the channels (requests, tickets, guild forum), the roles (Pending, Recruit,
+   Member, recruitment admins, guild leaders and officers), then add each guild (its role, exact in-game name,
+   places).
+2. **Guild forum**: one post per guild. The post title is the guild name (the same as in `/config`, case does not
+   matter), the post text is its presentation and the post tags its style (tryhard, académique, chill…).
+   `Places : 30` or `30 places` in the text sets the number of places (else the `/config` value). Posts with no
+   guild in `/config` and `/config` guilds with no post are not shown. Needs **Message Content Intent** (step 1.3).
+   Without a forum, every `/config` guild is shown without description.
+3. `/recrutement installer` posts the panel in the requests channel: the request text, the first guild (title,
+   text, tags, members / places), **<** / **>** and **Demander à rejoindre**. It lists the posts and guilds that
+   do not match. The panel is redrawn by itself when a post is created, edited, retagged or deleted.
+   **<** / **>** open a copy only the player sees, so players browse without changing the panel for others.
+4. A player clicks **Demander à rejoindre** and fills the form (in-game name, level, power, availability,
+   wanted guild picked in a menu, or « Aucune préférence »). Sending it gives *Pending*. The bot does not give *Recruit*: give it on arrival (Discord
    onboarding, another bot) if you use it; the bot removes it at validation.
-4. A private thread opens in the tickets channel with the player's card and roles, mentioning the admins:
+5. A private thread opens in the tickets channel with the player's card and roles, mentioning the admins:
    - **Envoyer vers : [guilde]** — DM with the exact guild name (the menu shows members / places per guild);
    - **Liste d'attente** — DM explaining the wait;
    - **Refuser** — DM, *Pending* removed, ticket closed;
    - **Valider** (admins, or a leader/officer who has that guild's role) — *Pending* and *Recruit* removed,
      *Member* + guild role given, welcome DM, ticket closed.
-5. DM texts are editable in `/config` → ✉️ Recrutement : messages (`{guild}` = guild name). Buttons keep working
+6. DM texts are editable in `/config` → ✉️ Recrutement : messages (`{guild}` = guild name). Buttons keep working
    after a restart.
 
 ## Game rules
@@ -258,6 +267,7 @@ NAS backup task). `config/` holds the configuration.
 | Problem | Fix |
 |---|---|
 | `PrivilegedIntentsRequired` in the logs | Enable **Server Members Intent** and click **Save Changes** (step 1.3). |
+| "restarting without Message Content Intent" in the logs | Enable **Message Content Intent** (step 1.3) and restart the bot, so it can read the guild forum posts. |
 | `invalid literal for int()` | `GUILD_ID` was not replaced with the server ID. |
 | Slash commands don't show up | Check `GUILD_ID`; re-invite the bot with the `applications.commands` scope. |
 | An old bot's commands show up | Same Discord application: the bot removes them on startup (or `/bot commandes`), then Ctrl+R in Discord. Another bot still on the server: kick it. |
