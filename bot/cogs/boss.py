@@ -13,8 +13,8 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from .. import timeutil
-from ..game.combat import (ACTION_ATTACK, ACTION_AUTO, ACTION_GUARD, ACTION_SKILL, Battle, BossAttack, Fighter,
-                           FighterSpec, boss_turn, make_fighter)
+from ..game.boss import boss_attacks, boss_def, boss_fighter, fight_solo
+from ..game.combat import ACTION_ATTACK, ACTION_AUTO, ACTION_GUARD, ACTION_SKILL, Battle, Fighter, boss_turn, make_fighter
 from ..game.simulate import estimate_damage
 from ..game.teams import build_specs
 from ..services.collection import GameError
@@ -23,7 +23,7 @@ from ..services.players import credit_sync, ensure_sync, format_rewards, merge_r
 from ..ui import format as ui
 from ..ui.battle import LogView
 from ..ui.format import num
-from ..ui.views import BaseView
+from ..ui.views import BaseView, reply
 from ._common import bot_of
 
 log = logging.getLogger(__name__)
@@ -36,24 +36,6 @@ ACTION_HELP = ("⚔️ **Attaque** : attaque normale renforcée, sans compétenc
                "chaînes), les autres héros attaquent\n"
                "🛡️ **Garde** : dégâts subis réduits, les soutiens soignent\n"
                "-# Seul le leader a une compétence d'arme, rechargée selon son vrai temps de recharge en jeu.")
-
-
-def boss_def(cfg, boss_id: str) -> dict:
-    for boss in cfg.boss.roster:
-        if boss["id"] == boss_id:
-            return boss
-    return cfg.boss.roster[0]
-
-
-def boss_attacks(boss: dict) -> list[BossAttack]:
-    return [BossAttack(a["name"], a.get("type", "single"), float(a.get("hp_pct", 20)), int(a.get("weight", 1)),
-                       a.get("state")) for a in boss.get("attacks", [])]
-
-
-def boss_fighter(boss: dict, hp: int, hp_max: int) -> Fighter:
-    spec = FighterSpec(name=boss["name"], element=boss.get("element"), role="tank", atk=0,
-                       hp=max(1, hp_max), defense=int(boss.get("defense", 500)))
-    return Fighter(spec=spec, side=1, max_hp=max(1, hp_max), hp=hp, is_boss=True)
 
 
 def boss_embed(cfg, boss: dict, hp: int, hp_max: int, title: str = "", description: str = "") -> discord.Embed:
@@ -153,12 +135,12 @@ class Raid:
                 continue
             action = self.actions.get(uid, str(cfg.boss.afk_action))
             before = sum(f.total_damage for f in team)
-            start = len(battle._log)
+            start = battle.mark()
             for f in team:
                 if f.alive and self.fighter.alive:
                     battle.act(f, action)
             gained = sum(f.total_damage for f in team) - before
-            chains = sum(1 for line in battle._log[start:] if line.startswith("🔗"))
+            chains = sum(1 for line in battle.lines_since(start) if line.startswith("🔗"))
             dealt[uid] = gained
             self.damage[uid] = self.damage.get(uid, 0) + gained
             afk = "" if uid in self.actions else " *(auto)*"
@@ -166,10 +148,10 @@ class Raid:
             if chains:
                 line += f" · 🔗×{chains}"
             summary.append(line)
-        start = len(battle._log)
+        start = battle.mark()
         if self.fighter.alive:
             boss_turn(battle, self.fighter, self.attacks)
-        boss_lines = battle._log[start:]
+        boss_lines = battle.lines_since(start)
         battle.end_round()
         self.actions.clear()
         self.all_chose.clear()
@@ -212,16 +194,8 @@ class TurnView(BaseView):
 
     @discord.ui.button(label="Rejoindre", emoji="➕", style=discord.ButtonStyle.secondary)
     async def join(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        if not isinstance(interaction.user, discord.Member):
-            return
-        try:
-            message = await self.raid.join(interaction.user)
-        except GameError as exc:
-            message = f"❌ {exc}"
-        if interaction.response.is_done():
-            await interaction.followup.send(message, ephemeral=True)
-        else:
-            await interaction.response.send_message(message, ephemeral=True)
+        if isinstance(interaction.user, discord.Member):
+            await reply(interaction, await self.raid.join(interaction.user), ephemeral=True)    # errors: BaseView
 
 
 class Boss(commands.Cog):
@@ -514,22 +488,9 @@ class Boss(commands.Cog):
         # Boss already defeated: the fight counts for participation without adding HP
         added = 0 if event["killed"] else await self.hp_for(specs, boss)
         hp_max, hp = event["hp_max"] + added, event["hp"] + added
-        fighter = boss_fighter(boss, hp if hp > 0 else hp_max or 1, hp_max or 1)
         dead_already = event["killed"] or hp <= 0
-        team = [make_fighter(s, 0, float(cfg.combat.hp_multiplier.boss)) for s in specs]
-        battle = Battle(cfg, team + [fighter], random.Random(), leader_skill_only=True)
-        attacks = boss_attacks(boss)
-        for _ in range(int(cfg.boss.solo_turns)):
-            if not fighter.alive or not any(f.alive for f in team):
-                break
-            battle.start_round()
-            for f in team:
-                if fighter.alive:
-                    battle.act(f)
-            boss_turn(battle, fighter, attacks)
-            battle.end_round()
+        team, _, result = fight_solo(cfg, specs, boss, hp, hp_max)
         damage = sum(f.total_damage for f in team)
-        result = battle.result(int(cfg.boss.solo_turns))
         xp_amount = int(cfg.leveling.minigame_xp.boss_participation)
 
         def _tx(conn):

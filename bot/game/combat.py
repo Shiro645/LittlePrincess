@@ -152,6 +152,13 @@ class Battle:
     def log(self, line: str) -> None:
         self._log.append(line)
 
+    def mark(self) -> int:
+        """Position in the current round's log, for lines_since()."""
+        return len(self._log)
+
+    def lines_since(self, mark: int) -> list[str]:
+        return self._log[mark:]
+
     def alive(self, side: int) -> list[Fighter]:
         return [f for f in self.fighters if f.side == side and f.alive]
 
