@@ -2,7 +2,7 @@
 
 import unittest
 
-from bot.services.guild_forum import ForumPost, GuildCard, make_cards, parse_places, select_posts
+from bot.services.guild_forum import ForumPost, GuildCard, channel_name, make_cards, parse_places, select_posts
 
 
 class GuildForumTest(unittest.TestCase):
@@ -12,6 +12,10 @@ class GuildForumTest(unittest.TestCase):
         self.assertEqual(parse_places("places=5"), 5)
         self.assertIsNone(parse_places("Pas de nombre ici"))
         self.assertIsNone(parse_places("Places : 0"))
+
+    def test_channel_name(self):
+        self.assertEqual(channel_name("Les  Invaders"), "les-invaders")
+        self.assertEqual(channel_name("Kanterbury"), "kanterbury")
 
     def test_select_posts(self):
         posts = [ForumPost(3, "kanterbury ", "copie"), ForumPost(1, "Kanterbury", "Places : 28"),

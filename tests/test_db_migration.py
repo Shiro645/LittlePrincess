@@ -33,7 +33,28 @@ class MigrationTest(unittest.TestCase):
 
         row, version = asyncio.run(run())
         self.assertEqual((row["user_id"], row["waiting_since"], row["reminded_at"]), (1, None, None))
-        self.assertEqual(version, 2)
+        self.assertEqual(version, 3)
+
+    def test_guild_channel_column_added(self):
+        path = Path(tempfile.mkdtemp()) / "v2.db"
+        conn = sqlite3.connect(path)
+        conn.executescript("""
+            CREATE TABLE guild_posts (post_id INTEGER PRIMARY KEY, role_id INTEGER NOT NULL, name TEXT NOT NULL,
+                capacity INTEGER NOT NULL DEFAULT 30);
+            INSERT INTO guild_posts VALUES (1, 100, 'Kanterbury', 30);
+            PRAGMA user_version = 2;
+        """)
+        conn.close()
+
+        async def run():
+            db = Database(path)
+            await db.connect()
+            row = await db.fetchone("SELECT * FROM guild_posts")
+            await db.close()
+            return row
+
+        row = asyncio.run(run())
+        self.assertEqual((row["name"], row["channel_id"]), ("Kanterbury", None))
 
     def test_new_database(self):
         async def run():

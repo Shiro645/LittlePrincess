@@ -17,7 +17,7 @@ from typing import Any, Callable, Optional, TypeVar
 log = logging.getLogger(__name__)
 T = TypeVar("T")
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS players (
@@ -182,7 +182,8 @@ CREATE TABLE IF NOT EXISTS guild_posts (
     post_id  INTEGER PRIMARY KEY,                -- forum post of the guild
     role_id  INTEGER NOT NULL,                   -- Discord role of the guild (created or found by the bot)
     name     TEXT NOT NULL,                      -- guild name (post title) at the last sync
-    capacity INTEGER NOT NULL DEFAULT 30         -- places at the last sync
+    capacity INTEGER NOT NULL DEFAULT 30,        -- places at the last sync
+    channel_id INTEGER                           -- text channel of the guild (created or found by the bot)
 );
 
 CREATE TABLE IF NOT EXISTS meta (
@@ -223,6 +224,8 @@ class Database:
             if current < 2:
                 add_column(conn, "recruit_tickets", "waiting_since", "TEXT")
                 add_column(conn, "recruit_tickets", "reminded_at", "TEXT")
+            if current < 3:
+                add_column(conn, "guild_posts", "channel_id", "INTEGER")
             if current < SCHEMA_VERSION:
                 conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             self._conn = conn

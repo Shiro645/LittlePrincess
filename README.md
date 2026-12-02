@@ -225,8 +225,8 @@ Slash commands are in French (they are what players type).
 
 ## Alliance recruitment
 
-1. `/config` → 🏰 **Alliance**: pick the channels (requests, tickets, guild forum) and the roles (Pending,
-   Recruit, Member, recruitment admins, guild leaders and officers).
+1. `/config` → 🏰 **Alliance**: pick the channels (requests, tickets, guild forum, guild category) and the roles
+   (Pending, Recruit, Member, recruitment admins, guild leaders and officers).
 2. **Guild forum = the list of guilds**: one post per guild. The post title is the exact in-game guild name, the
    post text its presentation, the post tags its style (tryhard, académique, chill…), and `Places : 30` or
    `30 places` in the text its number of places (30 otherwise). For each new post the bot takes the role of the same
@@ -236,6 +236,13 @@ Slash commands are in French (they are what players type).
    oldest counts. A role with moderation permissions is never used. Only the staff and the guild leaders should be
    allowed to create posts in this forum. Needs **Manage Roles** and, for the post texts, **Message Content
    Intent** (step 1.3). Every change is noted in the logs channel.
+   **Guild channels**: with a « Catégorie des salons de guilde » set, each guild also gets a text channel there —
+   the channel of the same name if it exists (its permissions are left as they are), else a new private one: hidden
+   from the server, open to the guild role, the recruitment admins and the staff roles; leaders and officers can
+   manage (and pin) its messages, but only see the channel of their own guild. The channel follows the post's
+   renames and is kept when the post is deleted; a channel deleted by hand is created again. Needs **Manage
+   Channels** and **Manage Roles** in the category (the bot can only grant what it has: give it Manage Messages
+   for the leaders' rights). Choosing the category in `/config` creates the channels right away.
 3. `/recrutement installer` posts the panel in the requests channel (once): the request text, the first guild
    (title, text, tags, members / places), **<** / **>** and **Demander à rejoindre**. It lists the duplicate posts,
    the roles it could not create and the bot permissions that are missing (requests and tickets channels, forum,

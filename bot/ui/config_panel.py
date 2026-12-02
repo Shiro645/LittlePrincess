@@ -29,6 +29,8 @@ log = logging.getLogger(__name__)
 PAGE_SIZE = 25
 TEXT_CHANNELS = [discord.ChannelType.text, discord.ChannelType.news]
 FORUM_CHANNELS = [discord.ChannelType.forum]
+CATEGORY_CHANNELS = [discord.ChannelType.category]
+CHANNEL_PICKS = {"forum": (FORUM_CHANNELS, "Choisir le forum…"), "category": (CATEGORY_CHANNELS, "Choisir la catégorie…")}
 
 
 @dataclass(frozen=True)
@@ -59,6 +61,7 @@ class ConfigEditor:
             data = self.cfg
             mutate(data)
             self.bot.save_config(data)
+        self.bot.dispatch("config_changed")
         embed = discord.Embed(title="⚙️ Config modifiée", color=ui.color(self.bot.cfg))
         embed.add_field(name="Réglage", value=label[:1024], inline=False)
         embed.add_field(name="Avant", value=before[:1024] or "—", inline=True)
@@ -335,11 +338,9 @@ class ReloadButton(discord.ui.Button):
 class ChannelPicker(discord.ui.ChannelSelect):
     def __init__(self, field: cf.Field):
         multi = field.kind == "channels"
-        forum = field.item == "forum"
-        super().__init__(channel_types=FORUM_CHANNELS if forum else TEXT_CHANNELS, min_values=1,
-                         max_values=25 if multi else 1, row=1,
-                         placeholder="Choisir les salons (remplace la liste)…" if multi else
-                         "Choisir le forum…" if forum else "Choisir le salon…")
+        types, placeholder = CHANNEL_PICKS.get(field.item or "", (TEXT_CHANNELS, "Choisir le salon…"))
+        super().__init__(channel_types=types, min_values=1, max_values=25 if multi else 1, row=1,
+                         placeholder="Choisir les salons (remplace la liste)…" if multi else placeholder)
 
     async def callback(self, interaction: discord.Interaction):
         ids = [c.id for c in self.values]

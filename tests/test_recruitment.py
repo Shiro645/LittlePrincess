@@ -364,6 +364,67 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
                       "est gardé.", [call.args[0] for call in logs.send.await_args_list])
         invaders.delete.assert_not_called()
 
+    async def test_guild_channels(self):
+        logs = self.logs_channel()
+        rec = self.bot.cfg.recruitment
+        rec.channels["forum"], rec.channels["guilds_category"] = 900, 950
+        kanterbury, invaders = self.forum_role(300, "Kanterbury"), self.forum_role(200, "Invaders")
+        everyone, bot_member = self.role(1), MagicMock()
+        bot_member.guild_permissions = SimpleNamespace(manage_messages=True, pin_messages=False)
+
+        def text_channel(channel_id, name):
+            channel = MagicMock(spec=self.discord.TextChannel)
+            channel.id, channel.name, channel.mention = channel_id, name, f"<#{channel_id}>"
+            channel.edit = AsyncMock()
+            channels[channel_id] = channel
+            return channel
+
+        channels = {}
+        category = MagicMock(spec=self.discord.CategoryChannel)
+        category.text_channels = [text_channel(610, "invaders")]           # already there: reused
+        channels[950] = category
+        server = self.forum_server = MagicMock()
+        server.get_role.side_effect = lambda rid: self.roles.get(rid)
+        type(server).roles = property(lambda _: [kanterbury, invaders])
+        server.get_channel.side_effect = lambda cid: channels.get(cid)
+        server.default_role, server.me = everyone, bot_member
+        server.create_text_channel = AsyncMock(side_effect=lambda name, **kw: text_channel(600, name.lower()))
+        forum = self.forum([(1, "Kanterbury", "", [], 0), (2, "Invaders", "", [], 0)])
+        self.bot.get_channel = lambda cid: {900: forum, 800: logs}.get(cid)
+        await self.cog.sync()
+
+        # Kanterbury: a private channel is created in the category
+        server.create_text_channel.assert_awaited_once()
+        call = server.create_text_channel.await_args
+        self.assertEqual((call.args[0], call.kwargs["category"]), ("Kanterbury", category))
+        rights = call.kwargs["overwrites"]
+        self.assertFalse(rights[everyone].view_channel)                            # hidden from the server
+        self.assertTrue(rights[kanterbury].view_channel and rights[kanterbury].send_messages)     # the guild
+        self.assertTrue(rights[self.roles[20]].view_channel)                       # recruitment admins
+        self.assertTrue(rights[self.roles[21]].manage_messages)                    # leaders and officers manage it
+        self.assertTrue(rights[self.roles[22]].manage_messages)
+        self.assertIsNone(rights[self.roles[21]].pin_messages)                     # the bot cannot grant it
+        self.assertIsNone(rights[self.roles[21]].view_channel)                     # leaders see only their guild's
+        self.assertTrue(rights[bot_member].manage_channels)
+        lines = [c.args[0] for c in logs.send.await_args_list]
+        self.assertIn("💬 Salon <#600> créé pour la guilde **Kanterbury**.", lines)
+        self.assertIn("💬 Salon <#610> existant repris pour la guilde **Invaders**.", lines)
+        saved = {r["name"]: r["channel_id"] for r in await self.db.fetchall("SELECT * FROM guild_posts")}
+        self.assertEqual(saved, {"Kanterbury": 600, "Invaders": 610})
+
+        # Renamed post: the channel follows; nothing new is created
+        forum.threads[0].name = "Kanterbury II"
+        await self.cog.sync()
+        channels[600].edit.assert_awaited_once()
+        self.assertEqual(channels[600].edit.await_args.kwargs["name"], "Kanterbury II")
+        self.assertEqual(server.create_text_channel.await_count, 1)
+
+        # Changing /config (e.g. choosing the category) syncs again
+        calls = []
+        self.cog.schedule_refresh = lambda delay=3.0: calls.append(delay)
+        await self.cog.on_config_changed()
+        self.assertEqual(len(calls), 1)
+
     async def test_new_post_updates_the_panel(self):
         logs = self.logs_channel()
         self.bot.cfg.recruitment.channels["forum"] = 900

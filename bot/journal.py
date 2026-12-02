@@ -32,6 +32,8 @@ PERMISSIONS = {
     "send_messages_in_threads": "Envoyer des messages dans les fils",
     "manage_threads": "Gérer les fils",
     "manage_roles": "Gérer les rôles",
+    "manage_channels": "Gérer les salons",
+    "manage_messages": "Gérer les messages",
 }
 
 
