@@ -333,7 +333,6 @@
       "tickets": 0
     },
     "roles": {
-      "pending": 0,
       "recruit": 0,
       "member": 0,
       "admins": [],

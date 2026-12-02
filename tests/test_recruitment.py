@@ -26,14 +26,14 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         tmp = Path(tempfile.mkdtemp())
         cfg = make_config()
         rec = cfg.recruitment
-        rec.roles["pending"], rec.roles["recruit"], rec.roles["member"] = 11, 12, 13
+        rec.roles["recruit"], rec.roles["member"] = 12, 13
         rec.roles["admins"], rec.roles["leaders"], rec.roles["officers"] = [20], [21], [22]
         rec["guilds"] = [{"name": "Kanterbury", "role": 100, "capacity": 30},
                          {"name": "Invaders", "role": 200, "capacity": 30}]
         self.db = Database(tmp / "rec.db")
         await self.db.connect()
         self.bot = LittlePrincess(AppContext(cfg, self.db, make_data(cfg, tmp)), guild_id=None)
-        self.roles = {i: self.role(i) for i in (11, 12, 13, 20, 21, 22, 100, 200)}
+        self.roles = {i: self.role(i) for i in (12, 13, 20, 21, 22, 100, 200)}
 
     async def asyncTearDown(self):
         await self.db.close()
@@ -106,7 +106,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
     async def test_orient_then_validate(self):
         from bot.cogs.recruitment import SendSelect, TicketButton
         tid = await self.new_ticket()
-        player = self.member(50, [11, 12])
+        player = self.member(50, [12])
         admin = self.member(1, [20])
         leader_other = self.member(2, [21, 200])
         server = MagicMock()
@@ -129,7 +129,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.db.fetchone("SELECT status FROM recruit_tickets WHERE id = ?", (tid,)))["status"],
                          "oriented")
 
-        # The admin validates: Pending and Recruit removed, Member + guild role given, ticket closed
+        # The admin validates: Recruit removed, Member + guild role given, ticket closed
         ok = self.interaction(admin, server)
         await TicketButton("accept", tid).callback(ok)
         self.assertEqual({r.id for r in player.roles}, {13, 100})
@@ -138,16 +138,16 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         ok.channel.edit.assert_awaited_with(archived=True, locked=True)
         self.assertIn("Kanterbury", player.send.await_args.args[0])
 
-    async def test_refuse_removes_pending(self):
+    async def test_refuse_removes_recruit(self):
         from bot.cogs.recruitment import TicketButton
         tid = await self.new_ticket()
-        player = self.member(50, [11, 12])
+        player = self.member(50, [12])
         server = MagicMock()
         server.get_role.side_effect = lambda rid: self.roles.get(rid)
         server.get_member.side_effect = lambda uid: {50: player}.get(uid)
         interaction = self.interaction(self.member(1, [20]), server)
         await TicketButton("refuse", tid).callback(interaction)
-        self.assertEqual({r.id for r in player.roles}, {12})
+        self.assertEqual({r.id for r in player.roles}, set())
         self.assertEqual((await self.db.fetchone("SELECT status FROM recruit_tickets WHERE id = ?", (tid,)))["status"],
                          "refused")
         player.send.assert_awaited()

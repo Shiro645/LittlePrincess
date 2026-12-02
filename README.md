@@ -60,7 +60,7 @@ The bot talks to players in **French**; the code and this documentation are in E
 
    It grants: View Channels, Send Messages, Embed Links, Attach Files, Read Message History, Create Public Threads,
    Send Messages in Threads, Create Private Threads, Manage Threads and Manage Roles (alliance recruitment).
-   The bot's role must be **above** the roles it gives (Pending, Recruit, Member, guild roles):
+   The bot's role must be **above** the roles it gives (Recruit, Member, guild roles):
    **Server Settings → Roles**, drag it up.
 5. For the boss ping, enable *Allow anyone to @mention this role* on the chosen role (or use
    `permissions=395405675520` to also grant *Mention Everyone*).
@@ -219,16 +219,16 @@ Slash commands are in French (they are what players type).
 
 ## Alliance recruitment
 
-1. `/config` → 🏰 **Alliance**: pick the channels (welcome, requests, tickets), the roles (Pending, Recruit, Member,
+1. `/config` → 🏰 **Alliance**: pick the channels (welcome, requests, tickets), the roles (Recruit, Member,
    recruitment admins, guild leaders and officers), then add each guild (its role, exact in-game name, places).
 2. `/recrutement installer` posts the two buttons.
-3. A player clicks **Je veux rejoindre une guilde** (gets *Pending*), then **Demander à rejoindre** and fills the
+3. A player clicks **Je veux rejoindre une guilde** (gets *Recrue*), then **Demander à rejoindre** and fills the
    form (in-game name, level, power, availability, wanted guild).
 4. A private thread opens in the tickets channel with the player's card and roles, mentioning the admins:
    - **Envoyer vers : [guilde]** — DM with the exact guild name (the menu shows members / places per guild);
    - **Liste d'attente** — DM explaining the wait;
-   - **Refuser** — DM, *Pending* removed, ticket closed;
-   - **Valider** (admins, or a leader/officer who has that guild's role) — *Pending* and *Recruit* removed,
+   - **Refuser** — DM, *Recrue* removed, ticket closed;
+   - **Valider** (admins, or a leader/officer who has that guild's role) — *Recrue* removed,
      *Member* + guild role given, welcome DM, ticket closed.
 5. DM texts are editable in `/config` → ✉️ Recrutement : messages (`{guild}` = guild name). Buttons keep working
    after a restart.

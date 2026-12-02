@@ -1,12 +1,12 @@
 """Alliance recruitment: welcome button, request form, private ticket, orientation and validation.
 
 Flow:
-1. #bienvenue: "Je veux rejoindre une guilde" gives the Pending role.
+1. #bienvenue: "Je veux rejoindre une guilde" gives the Recruit role.
 2. #demande-de-guilde: "Demander à rejoindre" opens a form (in-game name, level, power, availability, wanted guild).
 3. The form opens a private thread in #tickets-de-demande with the player's card, mentioning the admins.
 4. In the ticket: "Envoyer vers : [guilde]" (DM with the exact guild name), "Liste d'attente" (DM), "Refuser"
-   (DM, Pending role removed, ticket closed).
-5. "Valider" (admins, or a leader/officer of that guild): Pending and Recruit removed, Member + guild role
+   (DM, Recruit role removed, ticket closed).
+5. "Valider" (admins, or a leader/officer of that guild): Recruit removed, Member + guild role
    given, welcome DM, ticket closed.
 
 Every button keeps working after a restart: the static panels use fixed custom ids and the ticket controls
@@ -55,6 +55,12 @@ def guild_by_role(bot, role_id: Optional[int]) -> Optional[dict]:
 
 def role_of(server: discord.Guild, role_id) -> Optional[discord.Role]:
     return server.get_role(int(role_id)) if role_id else None
+
+
+def recruit_role(bot, server: discord.Guild) -> Optional[discord.Role]:
+    """The Recrue role (an old config may still hold it under "pending")."""
+    roles = rcfg(bot).roles
+    return role_of(server, roles.get("recruit") or roles.get("pending"))
 
 
 def role_ids(values) -> set[int]:
@@ -235,16 +241,16 @@ class WelcomeView(GuardedView):
         server = interaction.guild
         if role_of(server, cfg.roles.member) in member.roles:
             raise GameError("Tu fais déjà partie d'une guilde de l'alliance.")
-        pending = role_of(server, cfg.roles.pending)
-        if pending is None:
-            raise GameError("Le rôle « En attente » n'est pas configuré : préviens un admin (`/config` → Alliance).")
-        error = await change_roles(member, [pending], [], "Recrutement : veut rejoindre une guilde")
+        recruit = recruit_role(bot, server)
+        if recruit is None:
+            raise GameError("Le rôle « Recrue » n'est pas configuré : préviens un admin (`/config` → Alliance).")
+        error = await change_roles(member, [recruit], [], "Recrutement : veut rejoindre une guilde")
         if error:
             log.warning("Recruitment: %s", error)
             raise GameError("Impossible de te donner le rôle pour le moment, préviens un admin.")
         request = f"<#{cfg.channels.request}>" if cfg.channels.request else "le salon des demandes"
         await interaction.response.send_message(
-            f"✅ Tu as maintenant le rôle {pending.mention}.\nRends-toi dans {request} et clique sur "
+            f"✅ Tu as maintenant le rôle {recruit.mention}.\nRends-toi dans {request} et clique sur "
             "**Demander à rejoindre** pour remplir ta demande.", ephemeral=True)
 
 
@@ -304,7 +310,7 @@ class RequestModal(discord.ui.Modal, title="Demande pour rejoindre une guilde"):
         answers = {"ign": self.ign.value.strip(), "level": self.level.value.strip(), "power": self.power.value.strip(),
                    "availability": self.availability.value.strip(), "wanted": self.wanted.value.strip()}
         if isinstance(member, discord.Member):
-            await change_roles(member, [role_of(server, cfg.roles.pending)], [], "Recrutement : demande envoyée")
+            await change_roles(member, [recruit_role(bot, server)], [], "Recrutement : demande envoyée")
         ticket_id = await bot.db.insert("INSERT INTO recruit_tickets (user_id, answers) VALUES (?, ?)",
                                         (member.id, json.dumps(answers, ensure_ascii=False)))
         try:
@@ -433,7 +439,7 @@ class TicketButton(discord.ui.DynamicItem[discord.ui.Button], template=r"lp:rec:
         member = interaction.guild.get_member(ticket["user_id"]) if interaction.guild else None
         problems = []
         if member:
-            error = await change_roles(member, [], [role_of(interaction.guild, cfg.roles.pending)], "Recrutement : refusé")
+            error = await change_roles(member, [], [recruit_role(bot, interaction.guild)], "Recrutement : refusé")
             if error:
                 problems.append(error)
         user = member or await fetch_user(bot, ticket["user_id"])
@@ -461,7 +467,7 @@ class TicketButton(discord.ui.DynamicItem[discord.ui.Button], template=r"lp:rec:
             raise GameError("Ce joueur n'est plus sur le serveur.")
         error = await change_roles(
             member, [role_of(server, cfg.roles.member), role_of(server, guild["role"])],
-            [role_of(server, cfg.roles.pending), role_of(server, cfg.roles.recruit)],
+            [recruit_role(bot, server)],
             f"Recrutement : validé dans {guild['name']}")
         if error:
             raise GameError(error[0].upper() + error[1:] + ".")
@@ -526,8 +532,8 @@ class Recruitment(commands.Cog):
         cfg = rcfg(bot)
         missing = [label for key, label in (("welcome", "salon de bienvenue"), ("request", "salon des demandes"),
                                             ("tickets", "salon des tickets")) if not cfg.channels.get(key)]
-        if not cfg.roles.pending:
-            missing.append("rôle « En attente »")
+        if not (cfg.roles.get("recruit") or cfg.roles.get("pending")):
+            missing.append("rôle « Recrue »")
         if missing:
             raise GameError("À régler d'abord dans `/config` → 🏰 Alliance : " + ", ".join(missing) + ".")
         welcome = bot.get_channel(int(cfg.channels.welcome))
