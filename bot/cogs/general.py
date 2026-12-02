@@ -112,14 +112,12 @@ class General(commands.Cog):
             "boss": "SELECT user_id, SUM(damage) AS v FROM boss_damage GROUP BY user_id ORDER BY SUM(damage) DESC LIMIT 15",
         }
         rows = await bot.db.fetchall(queries[categorie.value])
-        medals = ["🥇", "🥈", "🥉"]
         lines = []
         for i, row in enumerate(rows):
             value = row["v"]
             if isinstance(value, int):
                 value = f"{num(value)} dégâts"
-            rank = medals[i] if i < 3 else f"`{i + 1}.`"
-            lines.append(f"{rank} **{await bot.display_name(row['user_id'])}** — {value}")
+            lines.append(f"{ui.rank(i)} **{await bot.display_name(row['user_id'])}** — {value}")
         e = ui.embed(bot.cfg, f"🏅 Classement — {categorie.name}", "\n".join(lines) or "Personne pour l'instant !")
         await interaction.response.send_message(embed=e)
 

@@ -9,6 +9,7 @@ section at the top of this file. -->
 - ⏰ **Relance de la liste d'attente** : tous les 7 jours, le bot rappelle aux admins, dans le ticket, qu'un joueur attend toujours (réglable dans `/config` → 🏰 Alliance, 0 = jamais)
 - 💥 Les erreurs des boutons et menus (boutique, boss, duels, missions, combats) affichent maintenant un message au lieu de « Échec de l'interaction », et arrivent dans le salon logs
 - 🧹 Les listes de héros et d'armes ne plantent plus si un héros ou une arme a disparu des données du jeu
+- ⚔️ `/colisee stats` compte les égalités à part : elles étaient comptées comme des défaites
 - 🛠️ Staff : `/admin reset`, `/admin boss-lancer` et `/admin boss-terminer` sont notés dans le salon logs
 
 ## [1.7.0] - Salon logs

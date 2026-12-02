@@ -182,8 +182,7 @@ class Wordle(commands.Cog):
         day = timeutil.day_key(bot.cfg)
         rows = await bot.db.fetchall("SELECT user_id, guesses FROM wordle WHERE day = ? AND solved = 1", (day,))
         ranked = sorted(rows, key=lambda r: len(json.loads(r["guesses"])))
-        medals = ["🥇", "🥈", "🥉"]
-        lines = [f"{medals[i] if i < 3 else f'`{i + 1}.`'} **{await bot.display_name(r['user_id'])}** · "
+        lines = [f"{ui.rank(i)} **{await bot.display_name(r['user_id'])}** · "
                  f"{len(json.loads(r['guesses']))} essai(s)" for i, r in enumerate(ranked)]
         await interaction.response.send_message(
             embed=ui.embed(bot.cfg, f"🧩 Wordle du {day}", "\n".join(lines) or "Personne n'a encore trouvé !"))

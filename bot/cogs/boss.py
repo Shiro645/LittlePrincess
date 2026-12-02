@@ -433,8 +433,7 @@ class Boss(commands.Cog):
         if not given and rows:
             return
         boss = boss_def(cfg, event["boss_id"])
-        medals = ["🥇", "🥈", "🥉"]
-        lines = [f"{medals[i] if i < 3 else f'`{i + 1}.`'} **{await bot.display_name(r['user_id'])}** — "
+        lines = [f"{ui.rank(i)} **{await bot.display_name(r['user_id'])}** — "
                  f"{num(r['damage'])} · {format_rewards(given.get(r['user_id'], {}))}" for i, r in enumerate(rows)]
         title = f"🎁 Récompenses — {boss['name']} " + ("(vaincu ✅)" if killed else "(survivant ❌)")
         await bot.safe_send(bot.channel("boss"), embed=ui.embed(cfg, title, "\n".join(lines)[:4000] or "Aucun participant."))
