@@ -1,4 +1,4 @@
-"""Client Discord principal."""
+"""The Discord client: setup, command tree, channels, notifications and the logs channel."""
 
 from __future__ import annotations
 
@@ -16,12 +16,13 @@ from .db import Database
 from .emojis import sync_emojis
 from .gamedata import GameData
 from .journal import Journal, describe_error
-from .services.collection import Collection, GameError
+from .services.collection import Collection
 from .services.context import AppContext
 from .services.leveling import Leveling, XpResult
 from .services.players import Players, format_rewards
 from .services.progress import Progress
 from .ui import format as ui
+from .ui.views import is_staff, reply, show_error
 
 log = logging.getLogger(__name__)
 
@@ -44,24 +45,6 @@ EXTENSIONS = (
 
 # Command groups the staff can use in any channel
 STAFF_GROUPS = {"admin", "bot", "config", "config_importer", "recrutement"}
-
-
-def is_staff(cfg, member: discord.abc.User) -> bool:
-    if not isinstance(member, discord.Member):
-        return False
-    if member.guild_permissions.administrator:
-        return True
-    staff_roles = {int(r) for r in (cfg.roles.staff or []) if r}
-    return any(role.id in staff_roles for role in member.roles)
-
-
-async def reply(interaction: discord.Interaction, content: Optional[str] = None, *, ephemeral: bool = False,
-                **kwargs) -> None:
-    """Reply to an interaction whether or not it was already acknowledged."""
-    if interaction.response.is_done():
-        await interaction.followup.send(content, ephemeral=ephemeral, **kwargs)
-    else:
-        await interaction.response.send_message(content, ephemeral=ephemeral, **kwargs)
 
 
 class Tree(app_commands.CommandTree):
@@ -90,17 +73,13 @@ class Tree(app_commands.CommandTree):
         return False
 
     async def on_error(self, interaction: discord.Interaction, error: app_commands.AppCommandError) -> None:
-        original = getattr(error, "original", error)
-        if isinstance(original, (GameError, ConfigError)):
-            await reply(interaction, f"❌ {original}"[:2000], ephemeral=True)
-            return
         if isinstance(error, app_commands.CheckFailure):
             await reply(interaction, "⛔ Tu n'as pas la permission d'utiliser cette commande.", ephemeral=True)
             return
         if isinstance(error, app_commands.CommandOnCooldown):
             await reply(interaction, f"⏳ Patiente encore {error.retry_after:.0f} s.", ephemeral=True)
             return
-        await interaction.client.report_unexpected(interaction, original)
+        await show_error(interaction, getattr(error, "original", error))
 
 
 class LittlePrincess(commands.Bot):

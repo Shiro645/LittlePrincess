@@ -1,0 +1,237 @@
+"""Ticket card and controls: orient, wait-list, refuse, validate (they keep working after a restart)."""
+
+from __future__ import annotations
+
+import json
+from typing import Optional
+
+import discord
+
+from ...services.collection import GameError
+from ...ui.views import BaseView, show_error
+from .._common import bot_of
+from .common import (OPEN_STATUSES, alliance_guilds, can_validate, change_roles, check_manager, close_thread, fetch_user,
+                     fill, guild_by_role, guild_capacity, live_ticket, members_count, rcfg, role_of, send_dm)
+
+
+STATUS_COLOR = {"open": 0x5865F2, "oriented": 0xFEE75C, "waiting": 0xEB9F45, "accepted": 0x57F287, "refused": 0xED4245}
+
+ANSWERS = (("ign", "Pseudo en jeu"), ("level", "Niveau du compte"), ("power", "Puissance"),
+           ("availability", "Disponibilités"), ("wanted", "Guilde souhaitée"))
+
+
+
+def status_text(bot, ticket) -> str:
+    who = f" par <@{ticket['handled_by']}>" if ticket["handled_by"] else ""
+    guild = guild_by_role(bot, ticket["guild_role"])
+    name = f"**{guild['name']}**" if guild else "?"
+    return {
+        "open": "🆕 Nouvelle demande, en attente d'un admin",
+        "oriented": f"➡️ Orienté vers {name}{who} : en attente de validation",
+        "waiting": f"⏳ Liste d'attente{who}",
+        "accepted": f"✅ Validé dans {name}{who}",
+        "refused": f"❌ Refusé{who}",
+    }.get(ticket["status"], ticket["status"])
+
+
+
+def ticket_embed(bot, ticket, member: Optional[discord.Member]) -> discord.Embed:
+    answers = json.loads(ticket["answers"])
+    e = discord.Embed(title=f"📨 Demande de {answers.get('ign') or '?'}",
+                      color=discord.Color(STATUS_COLOR.get(ticket["status"], 0x5865F2)))
+    if member:
+        e.set_author(name=f"{member.display_name} (@{member.name})", icon_url=member.display_avatar.url)
+        e.set_thumbnail(url=member.display_avatar.url)
+    e.description = f"Joueur : <@{ticket['user_id']}>"
+    for key, label in ANSWERS:
+        value = (answers.get(key) or "").strip() or "—"
+        e.add_field(name=label, value=value[:1024], inline=key in ("ign", "level", "power"))
+    if member:
+        roles = [r.mention for r in reversed(member.roles) if not r.is_default()]
+        e.add_field(name="Rôles", value=" ".join(roles)[:1024] or "*aucun*", inline=False)
+        if member.joined_at:
+            e.add_field(name="Sur le serveur depuis", value=discord.utils.format_dt(member.joined_at, "R"))
+    e.add_field(name="Statut", value=status_text(bot, ticket), inline=False)
+    e.set_footer(text=f"Ticket n°{ticket['id']}")
+    return e
+
+
+
+def ticket_view(bot, ticket, server: Optional[discord.Guild]) -> Optional[discord.ui.View]:
+    if ticket["status"] not in OPEN_STATUSES:
+        return None
+    view = BaseView(timeout=None)
+    guilds = [{**g, "capacity": guild_capacity(bot, g)} for g in alliance_guilds(bot)]
+    if guilds:
+        view.add_item(SendSelect(ticket["id"], guilds, server, ticket["guild_role"]))
+    view.add_item(TicketButton("wait", ticket["id"]))
+    view.add_item(TicketButton("refuse", ticket["id"]))
+    view.add_item(TicketButton("accept", ticket["id"], disabled=not ticket["guild_role"]))
+    return view
+
+
+
+async def refresh_ticket(bot, ticket_id: int, interaction: discord.Interaction, note: Optional[str] = None) -> None:
+    """Redraw the ticket card (and its controls) after an action."""
+    ticket = await bot.db.fetchone("SELECT * FROM recruit_tickets WHERE id = ?", (ticket_id,))
+    server = interaction.guild
+    member = server.get_member(ticket["user_id"]) if server else None
+    embed = ticket_embed(bot, ticket, member)
+    view = ticket_view(bot, ticket, server)
+    if interaction.response.is_done():
+        await interaction.edit_original_response(embed=embed, view=view)
+    else:
+        await interaction.response.edit_message(embed=embed, view=view)
+    if note:
+        await interaction.followup.send(note, allowed_mentions=discord.AllowedMentions.none())
+
+
+
+async def log_decision(bot, ticket_id: int, interaction: discord.Interaction, action: str, dm_sent: bool) -> None:
+    """"🎫 Ticket n°3 (#fil) : @admin valide @joueur dans **Kanterbury**"."""
+    where = f" ({interaction.channel.mention})" if isinstance(interaction.channel, discord.Thread) else ""
+    dm = "" if dm_sent else " ⚠️ MP impossible (messages privés fermés)."
+    await bot.log_event(f"🎫 Ticket n°{ticket_id}{where} : {interaction.user.mention} {action}.{dm}")
+
+
+
+class SendSelect(discord.ui.DynamicItem[discord.ui.Select], template=r"lp:rec:send:(?P<tid>\d+)"):
+    def __init__(self, ticket_id: int, guilds: Optional[list[dict]] = None, server: Optional[discord.Guild] = None,
+                 current: Optional[int] = None):
+        options = []
+        for g in (guilds or [])[:25]:
+            count = f"{members_count(server, g)}/{g.get('capacity', 30)} membres" if server else ""
+            options.append(discord.SelectOption(label=f"Envoyer vers : {g['name']}"[:100], value=str(g["role"]),
+                                                description=count or None, emoji="🏰",
+                                                default=int(g["role"]) == int(current or 0)))
+        super().__init__(discord.ui.Select(placeholder="Envoyer vers : choisir une guilde…", row=0,
+                                           custom_id=f"lp:rec:send:{ticket_id}",
+                                           options=options or [discord.SelectOption(label="—", value="0")]))
+        self.ticket_id = ticket_id
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Select, match):
+        return cls(int(match["tid"]))
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        return await check_manager(interaction)
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        try:
+            await self.run(interaction)
+        except Exception as exc:     # dynamic items only log their errors: show them to the user
+            await show_error(interaction, exc)
+
+    async def run(self, interaction: discord.Interaction) -> None:
+        bot = bot_of(interaction)
+        role_id = int(self.item.values[0])
+        guild = guild_by_role(bot, role_id)
+        if guild is None:
+            raise GameError("Cette guilde n'existe plus dans la config.")
+        ticket = await live_ticket(bot, self.ticket_id)
+        await bot.db.execute("UPDATE recruit_tickets SET status = 'oriented', guild_role = ?, handled_by = ? WHERE id = ?",
+                             (role_id, interaction.user.id, self.ticket_id))
+        user = await fetch_user(bot, ticket["user_id"])
+        sent = user is not None and await send_dm(user, fill(rcfg(bot).messages.oriented, guild=guild["name"]))
+        note = (f"➡️ {interaction.user.mention} oriente le joueur vers **{guild['name']}**. "
+                + ("MP envoyé." if sent else "⚠️ MP impossible (messages privés fermés) : préviens-le autrement."))
+        await refresh_ticket(bot, self.ticket_id, interaction, note)
+        await log_decision(bot, self.ticket_id, interaction,
+                           f"oriente <@{ticket['user_id']}> vers **{guild['name']}**", sent)
+
+
+
+class TicketButton(discord.ui.DynamicItem[discord.ui.Button], template=r"lp:rec:(?P<action>wait|refuse|accept):(?P<tid>\d+)"):
+    LOOK = {"wait": ("Liste d'attente", "⏳", discord.ButtonStyle.secondary),
+            "refuse": ("Refuser", "✖️", discord.ButtonStyle.danger),
+            "accept": ("Valider", "✅", discord.ButtonStyle.success)}
+
+    def __init__(self, action: str, ticket_id: int, disabled: bool = False):
+        label, emoji, style = self.LOOK[action]
+        super().__init__(discord.ui.Button(label=label, emoji=emoji, style=style, row=1, disabled=disabled,
+                                           custom_id=f"lp:rec:{action}:{ticket_id}"))
+        self.action, self.ticket_id = action, ticket_id
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Button, match):
+        return cls(match["action"], int(match["tid"]))
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if self.action == "accept":
+            return True      # checked in accept(): leaders and officers of the guild may validate too
+        return await check_manager(interaction)
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        try:
+            await getattr(self, self.action)(interaction)
+        except Exception as exc:     # dynamic items only log their errors: show them to the user
+            await show_error(interaction, exc)
+
+    async def wait(self, interaction: discord.Interaction) -> None:
+        bot = bot_of(interaction)
+        ticket = await live_ticket(bot, self.ticket_id)
+        await bot.db.execute("UPDATE recruit_tickets SET status = 'waiting', handled_by = ? WHERE id = ?",
+                             (interaction.user.id, self.ticket_id))
+        user = await fetch_user(bot, ticket["user_id"])
+        sent = user is not None and await send_dm(user, rcfg(bot).messages.waitlist)
+        await refresh_ticket(bot, self.ticket_id, interaction,
+                             f"⏳ {interaction.user.mention} met le joueur en liste d'attente. "
+                             + ("MP envoyé." if sent else "⚠️ MP impossible (messages privés fermés)."))
+        await log_decision(bot, self.ticket_id, interaction,
+                           f"met <@{ticket['user_id']}> en liste d'attente", sent)
+
+    async def refuse(self, interaction: discord.Interaction) -> None:
+        bot = bot_of(interaction)
+        cfg = rcfg(bot)
+        ticket = await live_ticket(bot, self.ticket_id)
+        await bot.db.execute("UPDATE recruit_tickets SET status = 'refused', handled_by = ?, closed_at = datetime('now') "
+                             "WHERE id = ?", (interaction.user.id, self.ticket_id))
+        member = interaction.guild.get_member(ticket["user_id"]) if interaction.guild else None
+        problems = []
+        if member:
+            error = await change_roles(bot, member, [], [role_of(interaction.guild, cfg.roles.pending)],
+                                       "Recrutement : refusé")
+            if error:
+                problems.append(error)
+        user = member or await fetch_user(bot, ticket["user_id"])
+        sent = user is not None and await send_dm(user, cfg.messages.refused)
+        if not sent:
+            problems.append("MP impossible (messages privés fermés)")
+        note = f"✖️ {interaction.user.mention} refuse la demande. Ticket fermé."
+        if problems:
+            note += "\n⚠️ " + " · ".join(problems)
+        await refresh_ticket(bot, self.ticket_id, interaction, note)
+        await log_decision(bot, self.ticket_id, interaction,
+                           f"refuse <@{ticket['user_id']}>", sent)
+        await close_thread(interaction.channel)
+
+    async def accept(self, interaction: discord.Interaction) -> None:
+        bot = bot_of(interaction)
+        cfg = rcfg(bot)
+        ticket = await live_ticket(bot, self.ticket_id)
+        guild = guild_by_role(bot, ticket["guild_role"])
+        if guild is None:
+            raise GameError("Oriente d'abord le joueur vers une guilde (menu « Envoyer vers »).")
+        if not can_validate(bot, interaction.user, guild["role"]):
+            raise GameError(f"Seuls les admins du recrutement, ou un chef / officier de **{guild['name']}**, "
+                            "peuvent valider ce joueur.")
+        server = interaction.guild
+        member = server.get_member(ticket["user_id"]) if server else None
+        if member is None:
+            raise GameError("Ce joueur n'est plus sur le serveur.")
+        error = await change_roles(
+            bot, member, [role_of(server, cfg.roles.member), role_of(server, guild["role"])],
+            [role_of(server, cfg.roles.pending), role_of(server, cfg.roles.recruit)],
+            f"Recrutement : validé dans {guild['name']}")
+        if error:
+            raise GameError(error[0].upper() + error[1:] + ".")
+        await bot.db.execute("UPDATE recruit_tickets SET status = 'accepted', handled_by = ?, closed_at = datetime('now') "
+                             "WHERE id = ?", (interaction.user.id, self.ticket_id))
+        sent = await send_dm(member, fill(cfg.messages.accepted, guild=guild["name"]))
+        note = (f"✅ {interaction.user.mention} valide {member.mention} dans **{guild['name']}** : rôles mis à jour"
+                + (", MP de bienvenue envoyé." if sent else ". ⚠️ MP impossible (messages privés fermés).")
+                + " Ticket fermé.")
+        await refresh_ticket(bot, self.ticket_id, interaction, note)
+        await log_decision(bot, self.ticket_id, interaction,
+                           f"valide {member.mention} dans **{guild['name']}**", sent)
+        await close_thread(interaction.channel)

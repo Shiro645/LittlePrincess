@@ -57,7 +57,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         return member
 
     def test_who_can_validate(self):
-        from bot.cogs.recruitment import can_manage, can_validate
+        from bot.cogs.recruitment.common import can_manage, can_validate
         admin = self.member(1, [20])
         leader_k = self.member(2, [21, 100])
         officer_i = self.member(3, [22, 200])
@@ -77,7 +77,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
                                     (user_id, json.dumps(answers)))
 
     async def test_ticket_card_and_controls(self):
-        from bot.cogs.recruitment import ticket_embed, ticket_view
+        from bot.cogs.recruitment.tickets import ticket_embed, ticket_view
         tid = await self.new_ticket()
         ticket = await self.db.fetchone("SELECT * FROM recruit_tickets WHERE id = ?", (tid,))
         player = self.member(50, [12])
@@ -104,7 +104,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         return interaction
 
     async def test_orient_then_validate(self):
-        from bot.cogs.recruitment import SendSelect, TicketButton
+        from bot.cogs.recruitment.tickets import SendSelect, TicketButton
         tid = await self.new_ticket()
         player = self.member(50, [11, 12])
         admin = self.member(1, [20])
@@ -139,7 +139,8 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Kanterbury", player.send.await_args.args[0])
 
     async def test_welcome_button_opens_form_directly(self):
-        from bot.cogs.recruitment import RequestModal, RequestView, WelcomeView, open_form
+        from bot.cogs.recruitment.form import RequestModal
+        from bot.cogs.recruitment.panel import RequestView, WelcomeView, open_form
         from bot.services.collection import GameError
         player = self.member(50, [12])
         server = MagicMock()
@@ -171,7 +172,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
             await open_form(interaction)
 
     def cog_with_posts(self, posts):
-        from bot.cogs.recruitment import Recruitment
+        from bot.cogs.recruitment.cog import Recruitment
         cog = Recruitment(self.bot)
         self.bot.cfg.recruitment.channels["forum"] = 900
         cog.posts, cog.posts_forum = posts, 900
@@ -184,7 +185,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         return server
 
     async def test_panel_and_private_browsing(self):
-        from bot.cogs.recruitment import panel_content, panel_view, show_card
+        from bot.cogs.recruitment.panel import panel_content, panel_view, show_card
         from bot.services.guild_forum import ForumPost, GuildCard
         self.cog_with_posts([ForumPost(1, "Kanterbury", "Guilde chill\nPlaces : 28", ("😌 chill",)),
                              ForumPost(2, "Invaders", "Guilde tryhard", ("🔥 tryhard",))])
@@ -222,7 +223,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([child.custom_id for child in single.children], ["lp:rec:request"])
 
     async def test_places_from_the_forum_in_the_ticket_menu(self):
-        from bot.cogs.recruitment import ticket_view
+        from bot.cogs.recruitment.tickets import ticket_view
         from bot.services.guild_forum import ForumPost
         self.cog_with_posts([ForumPost(1, "Kanterbury", "Places : 28")])
         ticket = await self.db.fetchone("SELECT * FROM recruit_tickets WHERE id = ?", (await self.new_ticket(),))
@@ -231,7 +232,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([o.description for o in options], ["0/28 membres", "0/30 membres"])
 
     def test_form_guild_menu(self):
-        from bot.cogs.recruitment import RequestModal
+        from bot.cogs.recruitment.form import RequestModal
         modal = RequestModal(["Invaders", "Kanterbury"])
         components = modal.to_dict()["components"]
         self.assertEqual(len(components), 5)
@@ -249,7 +250,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((len(no_guild.to_dict()["components"]), no_guild.wanted_guild()), (4, ""))
 
     async def test_read_forum(self):
-        from bot.cogs.recruitment import Recruitment
+        from bot.cogs.recruitment.cog import Recruitment
         cog = Recruitment(self.bot)
         self.bot.cfg.recruitment.channels["forum"] = 900
 
@@ -301,7 +302,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(message.edit.await_args.kwargs["embeds"][1].title, "🏰 Kanterbury")
 
     async def test_refuse_removes_pending(self):
-        from bot.cogs.recruitment import TicketButton
+        from bot.cogs.recruitment.tickets import TicketButton
         tid = await self.new_ticket()
         player = self.member(50, [11, 12])
         server = MagicMock()
@@ -324,7 +325,8 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         return logs
 
     async def test_recruitment_logs(self):
-        from bot.cogs.recruitment import SendSelect, TicketButton, roles_log
+        from bot.cogs.recruitment.common import roles_log
+        from bot.cogs.recruitment.tickets import SendSelect, TicketButton
         logs = self.logs_channel()
         tid = await self.new_ticket()
         player, admin = self.member(50, [11, 12]), self.member(1, [20])
@@ -353,7 +355,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
                          "⚠️ Rôles de <@50> non modifiés (R) : le bot ne peut pas.")
 
     async def test_installer_checks_permissions(self):
-        from bot.cogs.recruitment import Recruitment
+        from bot.cogs.recruitment.cog import Recruitment
         from bot.services.collection import GameError
         cog = Recruitment(self.bot)
         rec = self.bot.cfg.recruitment
@@ -369,7 +371,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
                          "Il manque au bot ces permissions dans <#500> : Envoyer des messages, Intégrer des liens.")
 
     def test_setup_warnings(self):
-        from bot.cogs.recruitment import setup_warnings
+        from bot.cogs.recruitment.cog import setup_warnings
         self.bot.cfg.recruitment.channels["tickets"] = 300
         tickets = MagicMock(spec=self.discord.TextChannel)
         tickets.mention = "<#300>"

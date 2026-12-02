@@ -1,10 +1,55 @@
-"""Reusable views: pagination."""
+"""Interaction helpers and reusable views: replies, staff check, error handling, pagination."""
 
 from __future__ import annotations
 
 from typing import Optional
 
 import discord
+
+from ..config import ConfigError
+from ..services.collection import GameError
+
+
+def is_staff(cfg, member: discord.abc.User) -> bool:
+    """Discord administrators and members with a staff role (/config → Rôles)."""
+    if not isinstance(member, discord.Member):
+        return False
+    if member.guild_permissions.administrator:
+        return True
+    staff_roles = {int(r) for r in (cfg.roles.staff or []) if r}
+    return any(role.id in staff_roles for role in member.roles)
+
+
+async def reply(interaction: discord.Interaction, content: Optional[str] = None, *, ephemeral: bool = False,
+                **kwargs) -> None:
+    """Reply to an interaction whether or not it was already acknowledged."""
+    if interaction.response.is_done():
+        await interaction.followup.send(content, ephemeral=ephemeral, **kwargs)
+    else:
+        await interaction.response.send_message(content, ephemeral=ephemeral, **kwargs)
+
+
+async def show_error(interaction: discord.Interaction, error: BaseException) -> None:
+    """A GameError / ConfigError is shown to the user ("❌ …"); anything else goes to the logs."""
+    if not isinstance(error, (GameError, ConfigError)):
+        await interaction.client.report_unexpected(interaction, error)
+        return
+    try:
+        await reply(interaction, f"❌ {error}"[:2000], ephemeral=True)
+    except discord.HTTPException:
+        pass
+
+
+class BaseView(discord.ui.View):
+    """A view whose errors are shown to the user (expected ones) or sent to the logs (the others)."""
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception, item: discord.ui.Item) -> None:
+        await show_error(interaction, error)
+
+
+class BaseModal(discord.ui.Modal):
+    async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
+        await show_error(interaction, error)
 
 
 class Paginator(discord.ui.View):
@@ -56,10 +101,7 @@ class Paginator(discord.ui.View):
 async def send_pages(interaction: discord.Interaction, pages: list[discord.Embed], ephemeral: bool = False) -> None:
     """Send one or more pages (with buttons if there are several)."""
     if len(pages) == 1:
-        if interaction.response.is_done():
-            await interaction.followup.send(embed=pages[0], ephemeral=ephemeral)
-        else:
-            await interaction.response.send_message(embed=pages[0], ephemeral=ephemeral)
+        await reply(interaction, embed=pages[0], ephemeral=ephemeral)
         return
     view = Paginator(pages, interaction.user.id)
     if interaction.response.is_done():
