@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import json
-from typing import Optional
+import logging
+from typing import Optional, Sequence
 
 import discord
 
 from ...services.collection import GameError
 from ...ui.views import BaseView, show_error
 from .._common import bot_of
-from .common import (OPEN_STATUSES, alliance_guilds, can_validate, change_roles, check_manager, close_thread, fetch_user,
-                     fill, guild_by_role, guild_capacity, live_ticket, members_count, rcfg, role_of, send_dm)
+from .common import (OPEN_STATUSES, add_to_thread, alliance_guilds, can_validate, change_roles, check_manager,
+                     close_thread, fetch_thread, fetch_user, fill, guild_by_role, guild_capacity, guild_chiefs,
+                     live_ticket, members_count, rcfg, role_ids, role_of, send_dm)
+
+log = logging.getLogger(__name__)
 
 
 STATUS_COLOR = {"open": 0x5865F2, "oriented": 0xFEE75C, "waiting": 0xEB9F45, "accepted": 0x57F287, "refused": 0xED4245}
@@ -71,8 +75,9 @@ def ticket_view(bot, ticket, server: Optional[discord.Guild]) -> Optional[discor
 
 
 
-async def refresh_ticket(bot, ticket_id: int, interaction: discord.Interaction, note: Optional[str] = None) -> None:
-    """Redraw the ticket card (and its controls) after an action."""
+async def refresh_ticket(bot, ticket_id: int, interaction: discord.Interaction, note: Optional[str] = None,
+                         ping: Sequence[discord.abc.Snowflake] = ()) -> None:
+    """Redraw the ticket card (and its controls) after an action, then post the note (pinging only `ping`)."""
     ticket = await bot.db.fetchone("SELECT * FROM recruit_tickets WHERE id = ?", (ticket_id,))
     server = interaction.guild
     member = server.get_member(ticket["user_id"]) if server else None
@@ -83,7 +88,8 @@ async def refresh_ticket(bot, ticket_id: int, interaction: discord.Interaction, 
     else:
         await interaction.response.edit_message(embed=embed, view=view)
     if note:
-        await interaction.followup.send(note, allowed_mentions=discord.AllowedMentions.none())
+        mentions = discord.AllowedMentions(users=list(ping), roles=False, everyone=False)
+        await interaction.followup.send(note, allowed_mentions=mentions if ping else discord.AllowedMentions.none())
 
 
 
@@ -135,7 +141,14 @@ class SendSelect(discord.ui.DynamicItem[discord.ui.Select], template=r"lp:rec:se
         sent = user is not None and await send_dm(user, fill(rcfg(bot).messages.oriented, guild=guild["name"]))
         note = (f"➡️ {interaction.user.mention} oriente le joueur vers **{guild['name']}**. "
                 + ("MP envoyé." if sent else "⚠️ MP impossible (messages privés fermés) : préviens-le autrement."))
-        await refresh_ticket(bot, self.ticket_id, interaction, note)
+        chiefs = guild_chiefs(bot, interaction.guild, role_id) if interaction.guild else []
+        await add_to_thread(interaction.channel, chiefs)
+        if chiefs:
+            note += (f"\n👑 Chefs et officiers de **{guild['name']}** ajoutés au ticket : "
+                     + " ".join(c.mention for c in chiefs) + ". Quand il vous a rejoints en jeu, validez avec ✅ Valider.")
+        else:
+            note += f"\n⚠️ Aucun chef ni officier de **{guild['name']}** trouvé : seul un admin pourra valider."
+        await refresh_ticket(bot, self.ticket_id, interaction, note, ping=chiefs)
         await log_decision(bot, self.ticket_id, interaction,
                            f"oriente <@{ticket['user_id']}> vers **{guild['name']}**", sent)
 
@@ -170,7 +183,8 @@ class TicketButton(discord.ui.DynamicItem[discord.ui.Button], template=r"lp:rec:
     async def wait(self, interaction: discord.Interaction) -> None:
         bot = bot_of(interaction)
         ticket = await live_ticket(bot, self.ticket_id)
-        await bot.db.execute("UPDATE recruit_tickets SET status = 'waiting', handled_by = ? WHERE id = ?",
+        await bot.db.execute("UPDATE recruit_tickets SET status = 'waiting', handled_by = ?, "
+                             "waiting_since = datetime('now'), reminded_at = NULL WHERE id = ?",
                              (interaction.user.id, self.ticket_id))
         user = await fetch_user(bot, ticket["user_id"])
         sent = user is not None and await send_dm(user, rcfg(bot).messages.waitlist)
@@ -235,3 +249,35 @@ class TicketButton(discord.ui.DynamicItem[discord.ui.Button], template=r"lp:rec:
         await log_decision(bot, self.ticket_id, interaction,
                            f"valide {member.mention} dans **{guild['name']}**", sent)
         await close_thread(interaction.channel)
+
+
+async def remind_waitlist(bot) -> int:
+    """Remind the admins, in the ticket, of players on the waitlist for N days or more (then every N days)."""
+    days = int(rcfg(bot).get("waitlist_reminder_days") or 0)
+    if days <= 0:
+        return 0
+    rows = await bot.db.fetchall(
+        "SELECT *, CAST(julianday('now') - julianday(COALESCE(waiting_since, created_at)) AS INTEGER) AS waited "
+        "FROM recruit_tickets WHERE status = 'waiting' "
+        "AND julianday('now') - julianday(COALESCE(reminded_at, waiting_since, created_at)) >= ?", (days,))
+    server = bot.guild
+    admins = [r for r in (role_of(server, rid) for rid in role_ids(rcfg(bot).roles.admins)) if r] if server else []
+    for row in rows:
+        await bot.db.execute("UPDATE recruit_tickets SET reminded_at = datetime('now') WHERE id = ?", (row["id"],))
+        thread = await fetch_thread(bot, row["thread_id"])
+        text = (f"⏰ <@{row['user_id']}> est en liste d'attente depuis **{row['waited']} jour(s)**. "
+                + " ".join(r.mention for r in admins)
+                + " Une place s'est libérée ? Oriente-le avec « Envoyer vers », ou refuse la demande.")
+        posted = False
+        if thread is not None:
+            try:
+                if thread.archived:
+                    await thread.edit(archived=False)
+                await thread.send(text, allowed_mentions=discord.AllowedMentions(roles=admins, users=False))
+                posted = True
+            except discord.HTTPException as exc:
+                log.warning("Cannot remind the staff in ticket thread %s: %s", thread.id, exc)
+        where = f" ({thread.mention})" if thread is not None else ""
+        await bot.log_event(f"⏰ Ticket n°{row['id']}{where} : <@{row['user_id']}> attend depuis {row['waited']} jour(s), "
+                            + ("admins relancés dans le ticket." if posted else "⚠️ relance impossible (fil introuvable)."))
+    return len(rows)

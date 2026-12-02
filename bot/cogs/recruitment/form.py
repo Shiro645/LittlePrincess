@@ -10,7 +10,7 @@ import discord
 
 from ...ui.views import BaseModal
 from .._common import bot_of
-from .common import change_roles, open_ticket, rcfg, role_ids, role_of
+from .common import add_to_thread, change_roles, open_ticket, rcfg, role_ids, role_of
 from .tickets import ticket_embed, ticket_view
 
 log = logging.getLogger(__name__)
@@ -82,14 +82,7 @@ class RequestModal(BaseModal, title="Demande pour rejoindre une guilde"):
             embed=ticket_embed(bot, ticket, member if isinstance(member, discord.Member) else None),
             view=ticket_view(bot, ticket, server),
             allowed_mentions=discord.AllowedMentions(roles=admins, users=False))
-        # Role mentions do not always add people to a private thread: add the admins directly
-        for user in {m for r in admins for m in r.members}:
-            if len(thread.members) >= 50:
-                break
-            try:
-                await thread.add_user(user)
-            except discord.HTTPException:
-                pass
+        await add_to_thread(thread, list({m for r in admins for m in r.members}))
         await bot.db.execute("UPDATE recruit_tickets SET thread_id = ?, message_id = ? WHERE id = ?",
                              (thread.id, message.id, ticket_id))
         wanted = f" (souhaite : {answers['wanted']})" if answers["wanted"] else ""

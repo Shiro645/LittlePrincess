@@ -9,7 +9,7 @@ from typing import Optional
 
 import discord
 from discord import app_commands
-from discord.ext import commands
+from discord.ext import commands, tasks
 
 from ...journal import missing_permissions
 from ...services.collection import GameError
@@ -18,7 +18,7 @@ from ...ui import format as ui
 from .._common import bot_of, staff_only
 from .common import OPEN_STATUSES, alliance_guilds, rcfg, role_of
 from .panel import PANEL_KEY, CardNav, RequestView, WelcomeView, panel_content
-from .tickets import SendSelect, TicketButton, status_text
+from .tickets import SendSelect, TicketButton, remind_waitlist, status_text
 
 log = logging.getLogger(__name__)
 
@@ -69,8 +69,16 @@ class Recruitment(commands.Cog):
 
     async def cog_unload(self) -> None:
         self.bot.remove_dynamic_items(SendSelect, TicketButton, CardNav)
+        self.waitlist_loop.cancel()
         if self._pending is not None:
             self._pending.cancel()
+
+    @tasks.loop(hours=1)
+    async def waitlist_loop(self) -> None:
+        try:
+            await remind_waitlist(self.bot)
+        except Exception:
+            log.exception("Waitlist reminder failed")
 
     # -- guild forum ----------------------------------------------------------
 
@@ -157,6 +165,8 @@ class Recruitment(commands.Cog):
 
     @commands.Cog.listener()
     async def on_first_ready(self) -> None:
+        if not self.waitlist_loop.is_running():
+            self.waitlist_loop.start()
         if self.forum_id():
             self.schedule_refresh(0)
 

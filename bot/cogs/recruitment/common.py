@@ -92,6 +92,39 @@ def can_validate(bot, member: discord.abc.User, guild_role: Optional[int]) -> bo
 
 
 
+def guild_chiefs(bot, server: discord.Guild, guild_role: Optional[int]) -> list[discord.Member]:
+    """Leaders and officers of a guild: members with the guild role and a leader or officer role."""
+    role = role_of(server, guild_role)
+    if role is None:
+        return []
+    chiefs = role_ids(rcfg(bot).roles.leaders) | role_ids(rcfg(bot).roles.officers)
+    return [m for m in role.members if chiefs & {r.id for r in m.roles}]
+
+
+async def add_to_thread(thread, members: list) -> None:
+    """Add members to a private ticket thread (role mentions do not always add them)."""
+    if not isinstance(thread, discord.Thread):
+        return
+    for member in members:
+        try:
+            await thread.add_user(member)
+        except discord.HTTPException as exc:
+            log.warning("Cannot add %s to the ticket thread %s: %s", member, thread.id, exc)
+
+
+async def fetch_thread(bot, thread_id: Optional[int]) -> Optional[discord.Thread]:
+    """A ticket thread, even archived (archived threads are not in the cache)."""
+    if not thread_id:
+        return None
+    channel = bot.get_channel(int(thread_id))
+    if channel is None:
+        try:
+            channel = await bot.fetch_channel(int(thread_id))
+        except discord.HTTPException:
+            return None
+    return channel if isinstance(channel, discord.Thread) else None
+
+
 async def check_manager(interaction: discord.Interaction) -> bool:
     if can_manage(bot_of(interaction), interaction.user):
         return True

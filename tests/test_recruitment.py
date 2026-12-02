@@ -391,5 +391,66 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Gérer les rôles", setup_warnings(self.bot, server)[-1])
 
 
+    async def test_orientation_adds_the_chiefs(self):
+        from bot.cogs.recruitment.tickets import SendSelect
+        tid = await self.new_ticket()
+        player = self.member(50, [11, 12])
+        leader_k, officer_k, leader_i = self.member(2, [21, 100]), self.member(3, [22, 100]), self.member(4, [21, 200])
+        self.roles[100].members = [leader_k, officer_k, self.member(5, [100])]       # 5: a plain member
+        self.roles[200].members = [leader_i]
+        server = self.server()
+        server.get_member.side_effect = lambda uid: {50: player}.get(uid)
+        self.bot.get_user = lambda uid: player if uid == 50 else None
+        interaction = self.interaction(self.member(1, [20]), server)
+        interaction.channel.add_user = AsyncMock()
+        select = SendSelect(tid)
+        select.item._values = ["100"]
+        await select.callback(interaction)
+        self.assertEqual([call.args[0] for call in interaction.channel.add_user.await_args_list], [leader_k, officer_k])
+        note = interaction.followup.send.await_args
+        self.assertIn("👑 Chefs et officiers de **Kanterbury** ajoutés au ticket : <@2> <@3>", note.args[0])
+        self.assertEqual([u.id for u in note.kwargs["allowed_mentions"].users], [2, 3])      # only they are pinged
+
+        # No chief for Invaders' ticket: the staff is told only an admin can validate
+        self.roles[200].members = []
+        self.bot.get_user = lambda uid: player
+        tid2 = await self.new_ticket(51)
+        interaction = self.interaction(self.member(1, [20]), server)
+        select = SendSelect(tid2)
+        select.item._values = ["200"]
+        await select.callback(interaction)
+        self.assertIn("Aucun chef ni officier de **Invaders**", interaction.followup.send.await_args.args[0])
+
+    async def test_waitlist_reminder(self):
+        from bot.cogs.recruitment.tickets import remind_waitlist
+        tid = await self.new_ticket()
+        await self.db.execute("UPDATE recruit_tickets SET status = 'waiting', thread_id = 555, "
+                              "waiting_since = datetime('now', '-8 days') WHERE id = ?", (tid,))
+        thread = MagicMock(spec=self.discord.Thread)
+        thread.id, thread.mention, thread.archived = 555, "<#555>", True
+        thread.send, thread.edit = AsyncMock(), AsyncMock()
+        logs = self.logs_channel()
+        self.bot.get_channel = lambda cid: {555: thread, 800: logs}.get(cid)
+        server = self.server()
+        self.bot.get_guild = lambda gid: server
+        self.bot.guild_id = 1
+
+        self.bot.cfg.recruitment["waitlist_reminder_days"] = 0          # off
+        self.assertEqual(await remind_waitlist(self.bot), 0)
+        self.bot.cfg.recruitment["waitlist_reminder_days"] = 7
+        self.assertEqual(await remind_waitlist(self.bot), 1)
+        thread.edit.assert_awaited_with(archived=False)                 # archived after 7 days: reopened
+        text = thread.send.await_args.args[0]
+        self.assertTrue(text.startswith("⏰ <@50> est en liste d'attente depuis **8 jour(s)**. <@&20>"))
+        self.assertIn("admins relancés", logs.send.await_args.args[0])
+
+        self.assertEqual(await remind_waitlist(self.bot), 0)           # just reminded: not again before 7 days
+        await self.db.execute("UPDATE recruit_tickets SET reminded_at = datetime('now', '-7 days') WHERE id = ?", (tid,))
+        self.assertEqual(await remind_waitlist(self.bot), 1)           # 7 days later: again
+
+        await self.db.execute("UPDATE recruit_tickets SET status = 'oriented', reminded_at = NULL WHERE id = ?", (tid,))
+        self.assertEqual(await remind_waitlist(self.bot), 0)           # no longer waiting
+
+
 if __name__ == "__main__":
     unittest.main()
