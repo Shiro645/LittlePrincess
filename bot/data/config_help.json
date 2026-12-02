@@ -103,7 +103,7 @@
  "roles.boss_ping": "Rôle mentionné quand le boss apparaît (0 = pas de mention)",
  "roles.staff": "Rôles qui ont accès aux commandes /admin et /bot (en plus des administrateurs)",
  "shop": "Boutique (achats en or ou en gemmes) Types : gems (gagne des gemmes), hero_ticket, weapon_ticket (tickets d'invocation), star_up (+1★ sur un héros au choix) limit_period : day / week / none",
- "recruitment": "Recrutement de l'alliance : boutons de bienvenue et de demande, tickets privés, orientation et validation",
+ "recruitment": "Recrutement de l'alliance : bouton de demande et formulaire, tickets privés, orientation et validation",
  "recruitment.guilds": "Guildes de l'alliance : nom exact en jeu, rôle Discord et nombre de places",
  "update": "Mises à jour du bot (/bot update)",
  "update.branch": "Branche surveillée",

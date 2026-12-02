@@ -215,15 +215,16 @@ Slash commands are in French (they are what players type).
 | `/admin donner·retirer` | **Staff**: give / take gems, gold, hero and weapon tickets |
 | `/admin heros·heros-retirer·arme·arme-retirer·xp` | **Staff**: give / remove a hero or weapon (stars, level), give account XP |
 | `/admin reset·boss-lancer·boss-terminer·annonce` | **Staff**: wipe a player, boss control, re-post the changelog |
-| `/recrutement installer·tickets` | **Staff**: post the alliance recruitment buttons, list open requests |
+| `/recrutement installer·tickets` | **Staff**: post the alliance recruitment button, list open requests |
 
 ## Alliance recruitment
 
-1. `/config` → 🏰 **Alliance**: pick the channels (welcome, requests, tickets), the roles (Pending, Recruit, Member,
+1. `/config` → 🏰 **Alliance**: pick the channels (requests, tickets), the roles (Pending, Recruit, Member,
    recruitment admins, guild leaders and officers), then add each guild (its role, exact in-game name, places).
-2. `/recrutement installer` posts the two buttons.
-3. A player clicks **Je veux rejoindre une guilde** (gets *Pending*), then **Demander à rejoindre** and fills the
-   form (in-game name, level, power, availability, wanted guild).
+2. `/recrutement installer` posts the button in the requests channel.
+3. A player clicks **Demander à rejoindre** and fills the form (in-game name, level, power, availability,
+   wanted guild). Sending it gives *Pending*. The bot does not give *Recruit*: give it on arrival (Discord
+   onboarding, another bot) if you use it; the bot removes it at validation.
 4. A private thread opens in the tickets channel with the player's card and roles, mentioning the admins:
    - **Envoyer vers : [guilde]** — DM with the exact guild name (the menu shows members / places per guild);
    - **Liste d'attente** — DM explaining the wait;

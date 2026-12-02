@@ -351,15 +351,14 @@ FIELDS: list[Field] = [
 
     # -- Alliance -------------------------------------------------------------------
     _f("recruitment.enabled", "recruitment", "Recrutement activé", "bool",
-       "Non = les boutons de bienvenue et de demande ne répondent plus.", min=None),
-    _f("recruitment.channels.welcome", "recruitment", "Salon de bienvenue", "channel",
-       "Le bouton « Je veux rejoindre une guilde » y est posté (`/recrutement installer`).", min=None),
+       "Non = le bouton « Demander à rejoindre » ne répond plus.", min=None),
     _f("recruitment.channels.request", "recruitment", "Salon des demandes", "channel",
-       "Le bouton « Demander à rejoindre » (formulaire) y est posté.", min=None),
+       "Le bouton « Demander à rejoindre », qui ouvre le formulaire, y est posté (`/recrutement installer`).",
+       min=None),
     _f("recruitment.channels.tickets", "recruitment", "Salon des tickets", "channel",
        "Chaque demande y ouvre un fil privé pour le staff. Le bot doit pouvoir y créer des fils privés.", min=None),
     _f("recruitment.roles.pending", "recruitment", "Rôle « En attente »", "role",
-       "Donné au clic sur « Je veux rejoindre une guilde », retiré à la validation ou au refus.", min=None),
+       "Donné quand le joueur envoie le formulaire, retiré à la validation ou au refus.", min=None),
     _f("recruitment.roles.recruit", "recruitment", "Rôle « Recrue »", "role",
        "Retiré quand le joueur est validé dans une guilde.", min=None),
     _f("recruitment.roles.member", "recruitment", "Rôle « Membre »", "role",
@@ -371,8 +370,6 @@ FIELDS: list[Field] = [
     _f("recruitment.roles.officers", "recruitment", "Rôles d'officier", "roles",
        "Comme les chefs : valident les joueurs envoyés dans leur guilde.", min=None),
 
-    _f("recruitment.messages.welcome_panel", "recruitment_messages", "Texte du message de bienvenue", "longtext",
-       "Affiché au-dessus du bouton « Je veux rejoindre une guilde ».", min=None),
     _f("recruitment.messages.request_panel", "recruitment_messages", "Texte du message de demande", "longtext",
        "Affiché au-dessus du bouton « Demander à rejoindre ».", min=None),
     _f("recruitment.messages.oriented", "recruitment_messages", "MP : orientation", "longtext",
