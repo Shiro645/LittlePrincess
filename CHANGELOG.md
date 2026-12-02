@@ -4,6 +4,12 @@
 written in French for the players. To release: bump __version__ in bot/__init__.py and add a
 section at the top of this file. -->
 
+## [1.10.0] - Un salon par guilde
+- 💬 **Chaque guilde a son salon** dans la catégorie choisie (`/config` → 🏰 Alliance → « Catégorie des salons de guilde ») : le bot le crée tout seul, ou reprend le salon du même nom
+- 🔒 Le salon est privé : seuls les membres de la guilde, les admins du recrutement et le staff le voient ; les chefs et officiers y gèrent les messages
+- ✏️ Renommer le post renomme aussi le salon ; supprimer le post garde le salon
+- 🛠️ Staff : le bot a besoin de « Gérer les salons » et « Gérer les rôles » dans la catégorie (et de « Gérer les messages » pour le donner aux chefs)
+
 ## [1.9.0] - Le forum fait les guildes
 - 🏰 **Chaque post du forum des guildes devient une guilde** : le bot crée son rôle (ou reprend le rôle du même nom) et le donne à l'auteur du post. Plus besoin d'ajouter les guildes à la main dans `/config`
 - ✏️ Renommer un post renomme le rôle de la guilde ; supprimer un post retire la guilde du panneau (le rôle est gardé)

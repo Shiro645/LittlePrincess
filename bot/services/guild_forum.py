@@ -51,6 +51,11 @@ def norm(name: str) -> str:
     return " ".join(str(name).split()).casefold()
 
 
+def channel_name(name: str) -> str:
+    """The name Discord gives a text channel: "Les Invaders" -> "les-invaders"."""
+    return "-".join(name.lower().split())[:100]
+
+
 def parse_places(text: str) -> Optional[int]:
     for pattern in PLACES:
         match = pattern.search(text or "")

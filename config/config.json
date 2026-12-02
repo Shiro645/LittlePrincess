@@ -332,7 +332,8 @@
     "channels": {
       "request": 0,
       "tickets": 0,
-      "forum": 0
+      "forum": 0,
+      "guilds_category": 0
     },
     "roles": {
       "pending": 0,

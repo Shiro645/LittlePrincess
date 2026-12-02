@@ -97,7 +97,7 @@ class Field:
     max: Optional[float] = None
     help: str = ""
     choices: tuple[tuple[str, Any], ...] = ()   # choice: (label, value)
-    item: str = ""      # list: "text" or "element"; table: what a line is; channel: "forum" for a forum
+    item: str = ""      # list: "text" or "element"; table: what a line is; channel: "forum" or "category"
     max_items: int = 25
 
     @property
@@ -365,6 +365,10 @@ FIELDS: list[Field] = [
        "(ou reprend le rôle du même nom) et le donne à l'auteur du post. Les posts épinglés ne sont pas des guildes. "
        "Réserve la création de posts au staff et aux chefs. Il faut activer *Message Content Intent* dans le "
        "Developer Portal pour que le bot lise le texte.", min=None, item="forum"),
+    _f("recruitment.channels.guilds_category", "recruitment", "Catégorie des salons de guilde", "channel",
+       "Le bot y crée un salon texte par guilde (ou reprend celui du même nom), visible par la guilde, les admins du "
+       "recrutement et le staff ; les chefs et officiers y gèrent les messages. Vide = pas de salon de guilde.",
+       min=None, item="category"),
     _f("recruitment.roles.pending", "recruitment", "Rôle « En attente »", "role",
        "Donné quand le joueur envoie le formulaire, retiré à la validation ou au refus.", min=None),
     _f("recruitment.roles.recruit", "recruitment", "Rôle « Recrue »", "role",
