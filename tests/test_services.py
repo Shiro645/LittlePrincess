@@ -174,6 +174,13 @@ class ServicesTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.collection.team_keys(1), ["50"])
         self.assertIsNotNone(await self.collection.weapon(1, "ex-50"))
 
+    async def test_owned_heroes_get_their_base_stars(self):
+        await self._give(1, "119", stars=1)            # a 3★ hero once read as 1★ (collab bug)
+        await self._give(1, "seed-plitvice", stars=5)
+        self.assertEqual(await self.collection.raise_to_base_stars(), 1)
+        self.assertEqual((await self.collection.hero(1, "119"))["stars"], 3)
+        self.assertEqual((await self.collection.hero(1, "seed-plitvice"))["stars"], 5)
+
     def test_format_rewards(self):
         self.assertEqual(format_rewards({"gems": 1500, "gold": 0}), "💎 1 500")
         self.assertEqual(merge_rewards({"gems": 1}, None, {"gems": 2, "gold": 3}), {"gems": 3, "gold": 3})

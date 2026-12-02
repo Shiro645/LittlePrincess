@@ -54,6 +54,21 @@ async def owned_weapon_autocomplete(interaction: discord.Interaction, current: s
     return choices
 
 
+async def weapon_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+    bot = bot_of(interaction)
+    norm = normalize_name(current)
+    choices: list[app_commands.Choice[str]] = []
+    for weapon in sorted(bot.data.weapons.values(), key=lambda w: (-w.rarity, w.name)):
+        if norm and norm not in normalize_name(weapon.name):
+            continue
+        kind = bot.cfg.weapons.type_names.get(weapon.weapon_type, weapon.weapon_type)
+        label = f"{weapon.name} — {stars(weapon.rarity)} ({kind})" + (" ✦ exclusive" if weapon.is_exclusive else "")
+        choices.append(app_commands.Choice(name=label[:100], value=weapon.key))
+        if len(choices) >= 25:
+            break
+    return choices
+
+
 def resolve_hero(bot: "LittlePrincess", value: str) -> Hero:
     hero = bot.data.find_hero(value)
     if hero is None:

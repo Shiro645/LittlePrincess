@@ -50,6 +50,16 @@ def to_int(value: Any, default: int = 0) -> int:
     return int(float(match.group(0).replace(",", ".")))
 
 
+# The API gives a number for normal heroes and a word for special ones, which are all 3★ in the game
+SPECIAL_RARITIES = {"collab": 3, "ascend": 3, "ascent": 3}
+
+
+def parse_rarity(value: Any) -> int:
+    """'3' -> 3 ; 'collab' / 'ascend' -> 3 ; anything else unreadable -> 1."""
+    special = SPECIAL_RARITIES.get(normalize_name(str(value or "")))
+    return special if special else max(1, min(3, to_int(value, 1)))
+
+
 def to_float(value: Any, default: float = 0.0) -> float:
     if value is None:
         return default
@@ -292,7 +302,7 @@ def parse_hero(raw: dict, cfg, assets_base: str) -> Optional[Hero]:
         return None
     role = normalize_role(raw.get("role"))
     element = normalize_element(raw.get("element"))
-    rarity = max(1, min(3, to_int(raw.get("rarity"), 1)))
+    rarity = parse_rarity(raw.get("rarity"))
     atr = str(raw.get("atr") or "").strip()
 
     weapon = v.get("weapon") or {}

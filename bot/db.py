@@ -162,6 +162,20 @@ CREATE TABLE IF NOT EXISTS dummy_scores (
     at      TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS recruit_tickets (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'open',    -- open | oriented | waiting | accepted | refused
+    guild_role  INTEGER,                          -- guild the player was sent to
+    thread_id   INTEGER,
+    message_id  INTEGER,
+    answers     TEXT NOT NULL,                    -- form answers (JSON)
+    handled_by  INTEGER,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+    closed_at   TEXT
+);
+CREATE INDEX IF NOT EXISTS recruit_tickets_user ON recruit_tickets (user_id, status);
+
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
     value TEXT
