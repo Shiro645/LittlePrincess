@@ -178,6 +178,13 @@ CREATE TABLE IF NOT EXISTS recruit_tickets (
 );
 CREATE INDEX IF NOT EXISTS recruit_tickets_user ON recruit_tickets (user_id, status);
 
+CREATE TABLE IF NOT EXISTS guild_posts (
+    post_id  INTEGER PRIMARY KEY,                -- forum post of the guild
+    role_id  INTEGER NOT NULL,                   -- Discord role of the guild (created or found by the bot)
+    name     TEXT NOT NULL,                      -- guild name (post title) at the last sync
+    capacity INTEGER NOT NULL DEFAULT 30         -- places at the last sync
+);
+
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
     value TEXT

@@ -225,18 +225,22 @@ Slash commands are in French (they are what players type).
 
 ## Alliance recruitment
 
-1. `/config` → 🏰 **Alliance**: pick the channels (requests, tickets, guild forum), the roles (Pending, Recruit,
-   Member, recruitment admins, guild leaders and officers), then add each guild (its role, exact in-game name,
-   places).
-2. **Guild forum**: one post per guild. The post title is the guild name (the same as in `/config`, case does not
-   matter), the post text is its presentation and the post tags its style (tryhard, académique, chill…).
-   `Places : 30` or `30 places` in the text sets the number of places (else the `/config` value). Posts with no
-   guild in `/config` and `/config` guilds with no post are not shown. Needs **Message Content Intent** (step 1.3).
-   Without a forum, every `/config` guild is shown without description.
-3. `/recrutement installer` posts the panel in the requests channel: the request text, the first guild (title,
-   text, tags, members / places), **<** / **>** and **Demander à rejoindre**. It lists the posts and guilds that
-   do not match, and the bot permissions that are missing (requests and tickets channels, forum, roles above the
-   bot's role). The panel is redrawn by itself when a post is created, edited, retagged or deleted.
+1. `/config` → 🏰 **Alliance**: pick the channels (requests, tickets, guild forum) and the roles (Pending,
+   Recruit, Member, recruitment admins, guild leaders and officers).
+2. **Guild forum = the list of guilds**: one post per guild. The post title is the exact in-game guild name, the
+   post text its presentation, the post tags its style (tryhard, académique, chill…), and `Places : 30` or
+   `30 places` in the text its number of places (30 otherwise). For each new post the bot takes the role of the same
+   name if there is one (or the role of a guild of the former `/config` list), else **creates the role**, and gives
+   it to the **author of the post**. Renaming the post renames the role. Deleting the post removes the guild from
+   the panel but keeps the role. Pinned posts (forum rules…) are not guilds; with two posts of the same title, the
+   oldest counts. A role with moderation permissions is never used. Only the staff and the guild leaders should be
+   allowed to create posts in this forum. Needs **Manage Roles** and, for the post texts, **Message Content
+   Intent** (step 1.3). Every change is noted in the logs channel.
+3. `/recrutement installer` posts the panel in the requests channel (once): the request text, the first guild
+   (title, text, tags, members / places), **<** / **>** and **Demander à rejoindre**. It lists the duplicate posts,
+   the roles it could not create and the bot permissions that are missing (requests and tickets channels, forum,
+   roles above the bot's role). Then the panel is redrawn by itself a few seconds after a post is created, edited,
+   retagged or deleted.
    **<** / **>** open a copy only the player sees, so players browse without changing the panel for others.
 4. A player clicks **Demander à rejoindre** and fills the form (in-game name, level, power, availability,
    wanted guild picked in a menu, or « Aucune préférence »). Sending it gives *Pending*. The bot does not give *Recruit*: give it on arrival (Discord

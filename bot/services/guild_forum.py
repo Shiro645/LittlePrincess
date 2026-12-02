@@ -1,14 +1,16 @@
 """Alliance guilds presented in a forum: one post per guild.
 
-The post title is the guild name (it must match a guild of /config → 🏰 Alliance, which gives the Discord
-role), the post body is the description and the post tags give the style (tryhard, académique, chill…).
-The number of places is read from the body ("Places : 30" or "30 places"), else taken from /config.
+The forum is the list of guilds. The post title is the guild name (its exact in-game name), the post text its
+presentation, the post tags its style (tryhard, académique, chill…), and "Places : 30" / "30 places" in the text
+its number of places (else 30). The bot links each guild post to a Discord role, created if needed
+(cogs/recruitment/cog.py). Pinned posts (forum rules…) are not guilds; when two posts have the same title, the
+oldest one counts.
 """
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Optional
 
 DEFAULT_CAPACITY = 30
@@ -22,24 +24,27 @@ class ForumPost:
     title: str
     body: str = ""
     tags: tuple[str, ...] = ()
+    author_id: int = 0
+    pinned: bool = False
+
+    @property
+    def name(self) -> str:
+        """The guild name: the title without extra spaces (Discord role names are 100 characters at most)."""
+        return " ".join(self.title.split())[:100]
+
+    @property
+    def capacity(self) -> int:
+        return parse_places(self.body) or DEFAULT_CAPACITY
 
 
 @dataclass(frozen=True)
 class GuildCard:
-    name: str                   # exact in-game name, from /config
-    role: int                   # Discord role of the guild, from /config
-    capacity: int
-    title: str = ""             # post title (shown on the card)
+    name: str                   # exact in-game name (the post title)
+    role: int                   # Discord role of the guild
+    capacity: int = DEFAULT_CAPACITY
     description: str = ""
     tags: tuple[str, ...] = ()
     post_id: Optional[int] = None
-
-
-@dataclass
-class ForumScan:
-    cards: list[GuildCard] = field(default_factory=list)
-    orphans: list[str] = field(default_factory=list)    # post titles with no guild in /config
-    missing: list[str] = field(default_factory=list)    # /config guilds with no post
 
 
 def norm(name: str) -> str:
@@ -54,36 +59,30 @@ def parse_places(text: str) -> Optional[int]:
     return None
 
 
-def capacity_of(guild: dict) -> int:
-    try:
-        return int(guild.get("capacity") or DEFAULT_CAPACITY)
-    except (TypeError, ValueError):
-        return DEFAULT_CAPACITY
-
-
-def build_cards(guilds: list[dict], posts: Optional[list[ForumPost]]) -> ForumScan:
-    """Match the forum posts with the /config guilds.
-
-    posts is None when no forum is used: every /config guild gets a card, without description.
-    Otherwise only the guilds that have a post are shown.
-    """
-    if posts is None:
-        cards = [GuildCard(g["name"], int(g["role"]), capacity_of(g), title=g["name"]) for g in guilds]
-        return ForumScan(sorted(cards, key=lambda c: norm(c.name)))
-    by_name = {norm(g["name"]): g for g in guilds}
-    scan = ForumScan()
-    shown: set[int] = set()
-    for post in sorted(posts, key=lambda p: p.id):        # oldest post first if a guild has two
-        guild = by_name.get(norm(post.title))
-        if guild is None:
-            scan.orphans.append(post.title)
+def select_posts(posts: list[ForumPost]) -> tuple[list[ForumPost], list[ForumPost]]:
+    """The posts that are guilds, and the duplicates (same title as an older post). Pinned posts are skipped."""
+    guilds: list[ForumPost] = []
+    duplicates: list[ForumPost] = []
+    seen: set[str] = set()
+    for post in sorted(posts, key=lambda p: p.id):           # oldest first
+        if post.pinned or not post.name:
             continue
-        if int(guild["role"]) in shown:
-            continue
-        shown.add(int(guild["role"]))
-        scan.cards.append(GuildCard(guild["name"], int(guild["role"]), parse_places(post.body) or capacity_of(guild),
-                                    title=post.title.strip(), description=post.body.strip(), tags=post.tags,
-                                    post_id=post.id))
-    scan.cards.sort(key=lambda c: norm(c.name))
-    scan.missing = [g["name"] for g in guilds if int(g["role"]) not in shown]
-    return scan
+        if norm(post.name) in seen:
+            duplicates.append(post)
+        else:
+            seen.add(norm(post.name))
+            guilds.append(post)
+    return guilds, duplicates
+
+
+def make_cards(links: list[GuildCard], posts: Optional[list[ForumPost]]) -> list[GuildCard]:
+    """The guilds to present: the saved post → role links, with the text and tags of the posts when read."""
+    by_id = {post.id: post for post in posts or []}
+    cards = []
+    for link in links:
+        post = by_id.get(link.post_id)
+        if post is None:
+            cards.append(link)                               # forum not read yet: name and places saved last time
+        else:
+            cards.append(GuildCard(post.name, link.role, post.capacity, post.body.strip(), post.tags, post.id))
+    return sorted(cards, key=lambda c: norm(c.name))

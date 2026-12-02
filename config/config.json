@@ -342,7 +342,6 @@
       "leaders": [],
       "officers": []
     },
-    "guilds": [],
     "messages": {
       "request_panel": "Remplis ta demande avec le bouton ci-dessous : pseudo en jeu, niveau, puissance, disponibilités et guilde souhaitée. Un admin l'étudiera et te répondra en MP.",
       "oriented": "Bonne nouvelle ! Ta demande a été étudiée : tu es orienté vers la guilde **{guild}**.\nCherche-la en jeu avec ce nom exact et envoie ta demande d'adhésion. Un chef ou un officier la validera.",

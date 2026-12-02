@@ -1,4 +1,10 @@
-"""The Recruitment cog: guild forum reading, panel refresh and the /recrutement commands."""
+"""The Recruitment cog: the guild forum (one post = one guild and its role), panel refresh, /recrutement commands.
+
+Each guild post is linked to a Discord role (table guild_posts). A new post gets the role of the same name if one
+exists (or the role of a guild of the former /config list), else the bot creates it, and gives it to the author of
+the post. Renaming the post renames the role. When a post is deleted, the guild is no longer offered but its role
+is kept.
+"""
 
 from __future__ import annotations
 
@@ -11,12 +17,12 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
-from ...journal import missing_permissions
+from ...journal import describe_error, missing_permissions
 from ...services.collection import GameError
-from ...services.guild_forum import ForumPost, ForumScan, build_cards, norm
+from ...services.guild_forum import ForumPost, GuildCard, make_cards, norm, select_posts
 from ...ui import format as ui
 from .._common import bot_of, staff_only
-from .common import OPEN_STATUSES, alliance_guilds, rcfg, role_of
+from .common import OPEN_STATUSES, alliance_guilds, change_roles, rcfg, role_of
 from .panel import PANEL_KEY, CardNav, RequestView, WelcomeView, panel_content
 from .tickets import SendSelect, TicketButton, remind_waitlist, status_text
 
@@ -40,7 +46,7 @@ def setup_warnings(bot, server: discord.Guild) -> list[str]:
         notes.append(f"⚠️ Dans {forum.mention}, il manque au bot : {', '.join(lacking)} (sinon pas de description).")
     if me is not None:
         roles = [role_of(server, cfg.roles.get(key)) for key in ("pending", "recruit", "member")]
-        roles += [role_of(server, g["role"]) for g in alliance_guilds(bot)]
+        roles += [role_of(server, g.role) for g in alliance_guilds(bot)]
         too_high = [r.mention for r in roles if r is not None and r >= me.top_role]
         if not me.guild_permissions.manage_roles:
             notes.append("⚠️ Le bot n'a pas la permission *Gérer les rôles* : il ne pourra donner aucun rôle.")
@@ -50,15 +56,17 @@ def setup_warnings(bot, server: discord.Guild) -> list[str]:
     return notes
 
 
-
 class Recruitment(commands.Cog):
     recrutement = app_commands.Group(name="recrutement", description="Recrutement de l'alliance (staff)")
 
     def __init__(self, bot):
         self.bot = bot
-        self.posts: Optional[list[ForumPost]] = None    # posts of the guild forum, None = not read
-        self.posts_forum = 0                              # forum they were read from
+        self.posts: Optional[list[ForumPost]] = None    # posts of the guild forum, None = not read yet
+        self.guilds: list[GuildCard] = []                 # guilds to offer (saved links + text of the posts)
+        self.duplicates: list[str] = []                   # titles of posts ignored (same title as an older post)
+        self.problems: list[str] = []                     # guild posts left without a role
         self.forum_problem = ""
+        self.complete = False                             # the last read saw every post (archived ones included)
         self._lock = asyncio.Lock()
         self._pending: Optional[asyncio.Task] = None
 
@@ -66,6 +74,7 @@ class Recruitment(commands.Cog):
         self.bot.add_view(RequestView())
         self.bot.add_view(WelcomeView())
         self.bot.add_dynamic_items(SendSelect, TicketButton, CardNav)
+        await self.load_guilds()          # the guilds saved last time, until the forum is read
 
     async def cog_unload(self) -> None:
         self.bot.remove_dynamic_items(SendSelect, TicketButton, CardNav)
@@ -85,46 +94,131 @@ class Recruitment(commands.Cog):
     def forum_id(self) -> int:
         return int(rcfg(self.bot).channels.get("forum") or 0)
 
-    def scan(self) -> ForumScan:
-        guilds = alliance_guilds(self.bot)
-        forum_id = self.forum_id()
-        if forum_id and self.posts_forum != forum_id:
-            if self._pending is None or self._pending.done():
-                self.schedule_refresh(0)                  # forum just configured: read it
-            return build_cards(guilds, None)
-        return build_cards(guilds, self.posts if forum_id else None)
+    def guild_cards(self) -> list[GuildCard]:
+        if self.forum_id() and self.posts is None and (self._pending is None or self._pending.done()):
+            self.schedule_refresh(0)                      # forum just configured (or not read yet): read it
+        return self.guilds
 
-    async def read_forum(self) -> None:
+    async def load_guilds(self) -> None:
+        rows = await self.bot.db.fetchall("SELECT * FROM guild_posts")
+        links = [GuildCard(r["name"], r["role_id"], r["capacity"], post_id=r["post_id"]) for r in rows]
+        self.guilds = make_cards(links, self.posts)
+
+    async def read_forum(self) -> Optional[discord.ForumChannel]:
+        """Read the posts of the guild forum. Returns the forum, or None if it cannot be read at all."""
         forum_id = self.forum_id()
+        self.forum_problem = ""
         if not forum_id:
-            self.posts, self.posts_forum, self.forum_problem = None, 0, ""
-            return
+            return None
         forum = self.bot.get_channel(forum_id)
         if not isinstance(forum, discord.ForumChannel):
-            self.posts, self.posts_forum = None, forum_id
             self.forum_problem = "Le forum des guildes configuré est introuvable (ou ce n'est pas un forum)"
-            return
-        names = {norm(g["name"]) for g in alliance_guilds(self.bot)}
+            return None
         threads = {thread.id: thread for thread in forum.threads}
+        self.complete = True
         try:
             async for thread in forum.archived_threads(limit=None):
                 threads.setdefault(thread.id, thread)
         except discord.HTTPException as exc:
+            self.complete = False                         # some posts may be missing: do not forget any guild
             log.warning("Cannot read the archived posts of the guild forum: %s", exc)
         posts = []
         for thread in threads.values():
-            body = ""
-            if norm(thread.name) in names:            # only fetch the text of posts that will be shown
-                message = thread.starter_message
-                if message is None:
-                    try:
-                        message = await thread.fetch_message(thread.id)
-                    except discord.HTTPException:
-                        message = None
-                body = message.content if message else ""
+            pinned = thread.flags.pinned
+            message = None if pinned else thread.starter_message
+            if message is None and not pinned:
+                try:
+                    message = await thread.fetch_message(thread.id)
+                except discord.HTTPException:
+                    message = None
             tags = tuple(f"{tag.emoji} {tag.name}" if tag.emoji else tag.name for tag in thread.applied_tags)
-            posts.append(ForumPost(thread.id, thread.name, body, tags))
-        self.posts, self.posts_forum, self.forum_problem = posts, forum_id, ""
+            posts.append(ForumPost(thread.id, thread.name, message.content if message else "", tags,
+                                   thread.owner_id or 0, pinned))
+        self.posts = posts
+        return forum
+
+    async def sync_guilds(self, server: discord.Guild, complete: bool) -> None:
+        """Link every guild post to a role (found or created), follow renames, forget the deleted posts."""
+        db = self.bot.db
+        guild_posts, duplicates = select_posts(self.posts or [])
+        self.duplicates = [post.name for post in duplicates]
+        self.problems = []
+        links = {r["post_id"]: r for r in await db.fetchall("SELECT * FROM guild_posts")}
+        taken = {r["role_id"] for r in links.values()}
+        for post in guild_posts:
+            link = links.get(post.id)
+            role = role_of(server, link["role_id"]) if link else None
+            if role is not None:
+                if link["name"] != post.name:
+                    await self.rename_role(role, link["name"], post.name)
+                if (link["name"], link["capacity"]) != (post.name, post.capacity):
+                    await db.execute("UPDATE guild_posts SET name = ?, capacity = ? WHERE post_id = ?",
+                                     (post.name, post.capacity, post.id))
+                continue
+            role, created = await self.role_for(server, post.name, taken)
+            if role is None:
+                continue
+            taken.add(role.id)
+            await db.execute("INSERT INTO guild_posts (post_id, role_id, name, capacity) VALUES (?, ?, ?, ?) "
+                             "ON CONFLICT(post_id) DO UPDATE SET role_id = excluded.role_id, name = excluded.name, "
+                             "capacity = excluded.capacity", (post.id, role.id, post.name, post.capacity))
+            await self.bot.log_event(f"🏰 Nouvelle guilde **{post.name}** (<#{post.id}>) : rôle {role.mention} "
+                                     + ("créé." if created else "existant repris."))
+            await self.give_author(server, post, role)
+        if complete:
+            kept = {post.id for post in guild_posts}
+            for post_id, link in links.items():
+                if post_id not in kept:
+                    await db.execute("DELETE FROM guild_posts WHERE post_id = ?", (post_id,))
+                    await self.bot.log_event(f"🗑️ Le post de la guilde **{link['name']}** n'existe plus : elle n'est "
+                                             f"plus proposée. Son rôle <@&{link['role_id']}> est gardé.")
+        await self.load_guilds()
+
+    async def role_for(self, server: discord.Guild, name: str, taken: set[int]) -> tuple[Optional[discord.Role], bool]:
+        """The role of a new guild: the role of the same name, else a new role. Returns (role, created)."""
+        legacy = {norm(g.get("name", "")): g.get("role") for g in rcfg(self.bot).get("guilds") or []
+                  if isinstance(g, dict) and isinstance(g.get("role"), int)}   # the former /config list keeps its roles
+        role = role_of(server, legacy.get(norm(name)))
+        if role is None:
+            role = discord.utils.find(lambda r: norm(r.name) == norm(name), server.roles)
+        if role is not None and role.id not in taken:
+            if role.is_default() or role.managed or role.permissions.administrator or role.permissions.manage_guild \
+                    or role.permissions.manage_roles:
+                self.problems.append(f"« {name} » : le rôle du même nom a des permissions de modération, le bot ne "
+                                     "le donnera pas. Renomme le post ou le rôle.")
+                return None, False
+            return role, False
+        try:
+            role = await server.create_role(name=name, permissions=discord.Permissions.none(),
+                                            reason=f"Guilde du forum : {name}")
+        except discord.HTTPException as exc:
+            self.problems.append(f"« {name} » : rôle impossible à créer ({describe_error(exc)}).")
+            log.warning("Cannot create the role of guild %s: %s", name, exc)
+            return None, False
+        return role, True
+
+    async def rename_role(self, role: discord.Role, old: str, new: str) -> None:
+        if role.name == new:
+            return
+        try:
+            await role.edit(name=new, reason=f"Post de guilde renommé : {old} → {new}")
+        except discord.HTTPException as exc:
+            log.warning("Cannot rename the role of guild %s: %s", old, exc)
+            return
+        await self.bot.log_event(f"✏️ Guilde renommée : **{old}** → **{new}** (rôle {role.mention}).")
+
+    async def give_author(self, server: discord.Guild, post: ForumPost, role: discord.Role) -> None:
+        """The author of a guild post gets its role."""
+        if not post.author_id:
+            return
+        member = server.get_member(post.author_id)
+        if member is None:
+            try:
+                member = await server.fetch_member(post.author_id)
+            except discord.HTTPException:
+                return
+        if not member.bot:
+            await change_roles(self.bot, member, [role], [], f"Guilde du forum : auteur du post « {post.name} »")
 
     async def update_panel(self) -> None:
         """Redraw the public panel posted by /recrutement installer."""
@@ -142,9 +236,15 @@ class Recruitment(commands.Cog):
         except discord.HTTPException as exc:
             log.warning("Cannot update the recruitment panel: %s", exc)
 
+    async def sync(self) -> None:
+        """Read the forum and update the guilds (call under self._lock)."""
+        forum = await self.read_forum()
+        if forum is not None:
+            await self.sync_guilds(forum.guild, self.complete)
+
     async def refresh(self) -> None:
         async with self._lock:
-            await self.read_forum()
+            await self.sync()
             await self.update_panel()
 
     def schedule_refresh(self, delay: float = 3.0) -> None:
@@ -213,25 +313,25 @@ class Recruitment(commands.Cog):
             raise GameError(f"Il manque au bot ces permissions dans {channel.mention} : " + ", ".join(lacking) + ".")
         await interaction.response.defer(ephemeral=True, thinking=True)
         async with self._lock:
-            await self.read_forum()
-        scan = self.scan()
+            await self.sync()
         message = await channel.send(**panel_content(bot, channel.guild))
         await bot.db.set_meta(PANEL_KEY, f"{channel.id}:{message.id}")
         await bot.log_event(f"🛠️ {interaction.user.mention} a posté le panneau de recrutement dans {channel.mention}.")
-        notes = [f"✅ Panneau posté dans {channel.mention} ({len(scan.cards)} guilde(s))."]
+        notes = [f"✅ Panneau posté dans {channel.mention} ({len(self.guilds)} guilde(s)). Il se met à jour tout "
+                 "seul à chaque post du forum."]
         notes += setup_warnings(bot, channel.guild)
         if not self.forum_id():
-            notes.append("ℹ️ Pas de « Forum des guildes » dans `/config` → 🏰 Alliance : les guildes de `/config` "
-                         "sont affichées sans description.")
+            notes.append("⚠️ Choisis le « Forum des guildes » dans `/config` → 🏰 Alliance : chaque post y devient une "
+                         "guilde, avec son rôle créé par le bot.")
         elif self.forum_problem:
-            notes.append(f"⚠️ {self.forum_problem} : les guildes de `/config` sont affichées sans description.")
+            notes.append(f"⚠️ {self.forum_problem}.")
         else:
-            if scan.orphans:
-                notes.append("⚠️ Posts sans guilde du même nom dans `/config` (non affichés) : "
-                             + ", ".join(f"« {title} »" for title in scan.orphans))
-            if scan.missing:
-                notes.append("⚠️ Guildes de `/config` sans post dans le forum (non affichées) : "
-                             + ", ".join(f"« {name} »" for name in scan.missing))
+            if not self.guilds:
+                notes.append("ℹ️ Aucun post dans le forum pour l'instant : chaque nouveau post y ajoutera une guilde.")
+            if self.duplicates:
+                notes.append("⚠️ Posts en double (même titre qu'un post plus ancien, ignorés) : "
+                             + ", ".join(f"« {title} »" for title in self.duplicates))
+            notes += [f"⚠️ {problem}" for problem in self.problems]
             if not bot.intents.message_content:
                 notes.append("⚠️ *Message Content Intent* est désactivé : le bot ne peut pas lire le texte des posts. "
                              "Active-le dans le Discord Developer Portal (Bot → Privileged Gateway Intents), puis "
@@ -254,7 +354,6 @@ class Recruitment(commands.Cog):
         await interaction.response.send_message(
             embed=ui.embed(bot.cfg, f"📨 Demandes en cours ({len(rows)})", "\n\n".join(lines)[:4000] or "Aucune."),
             ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
-
 
 
 async def setup(bot) -> None:

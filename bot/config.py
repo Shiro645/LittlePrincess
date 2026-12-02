@@ -464,15 +464,6 @@ def validate(cfg: dict) -> list[str]:
             check(ok, f"`{pool}.{i}` : id, type, name et target obligatoires")
 
     number("recruitment.waitlist_reminder_days", 0, 90)
-    guilds = get("recruitment.guilds", []) or []
-    check(isinstance(guilds, list), "`recruitment.guilds` doit être une liste")
-    for i, g in enumerate(guilds if isinstance(guilds, list) else []):
-        ok = isinstance(g, dict) and g.get("name") and isinstance(g.get("role"), int) and g["role"] > 0 \
-            and isinstance(g.get("capacity", 30), int) and g.get("capacity", 30) >= 0
-        check(ok, f"`recruitment.guilds.{i}` : name, role (ID du rôle) et capacity (nombre) obligatoires")
-    if isinstance(guilds, list):
-        roles = [g.get("role") for g in guilds if isinstance(g, dict)]
-        check(len(roles) == len(set(roles)), "`recruitment.guilds` : deux guildes ont le même rôle")
 
     for section, key in (("achievements", "id"), ("shop.items", "id"), ("boss.roster", "id"),
                          ("missions.daily_pool", "id"), ("missions.weekly_pool", "id")):

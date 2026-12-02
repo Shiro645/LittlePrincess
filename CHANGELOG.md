@@ -4,6 +4,12 @@
 written in French for the players. To release: bump __version__ in bot/__init__.py and add a
 section at the top of this file. -->
 
+## [1.9.0] - Le forum fait les guildes
+- 🏰 **Chaque post du forum des guildes devient une guilde** : le bot crée son rôle (ou reprend le rôle du même nom) et le donne à l'auteur du post. Plus besoin d'ajouter les guildes à la main dans `/config`
+- ✏️ Renommer un post renomme le rôle de la guilde ; supprimer un post retire la guilde du panneau (le rôle est gardé)
+- 🔄 Le panneau de #demande-de-guilde se met à jour tout seul à chaque nouveau post, sans relancer `/recrutement installer`
+- 🛠️ Staff : les guildes déjà configurées gardent leur rôle (repris grâce au nom). Mettez « Places : 30 » dans le texte de chaque post pour le nombre de places, et réservez la création de posts au staff et aux chefs
+
 ## [1.8.0] - Tickets plus complets
 - 👑 Quand un admin oriente un joueur vers une guilde, les **chefs et officiers de cette guilde sont ajoutés au ticket** et mentionnés : ils peuvent valider directement
 - ⏰ **Relance de la liste d'attente** : tous les 7 jours, le bot rappelle aux admins, dans le ticket, qu'un joueur attend toujours (réglable dans `/config` → 🏰 Alliance, 0 = jamais)
