@@ -4,6 +4,12 @@
 written in French for the players. To release: bump __version__ in bot/__init__.py and add a
 section at the top of this file. -->
 
+## [1.6.0] - Les guildes se présentent
+- 🏰 **Présentation des guildes** : dans #demande-de-guilde, chaque guilde a sa fiche avec son nom, sa présentation, son style (tryhard, académique, chill…) et ses places, tirés de son post dans le forum des guildes
+- ◀️▶️ Boutons **<** et **>** pour passer d'une guilde à l'autre : chacun navigue dans sa propre copie, sans changer le message pour les autres
+- 📋 Dans le formulaire, la guilde souhaitée se choisit dans un **menu déroulant** (ou « Aucune préférence »)
+- 🛠️ Staff : nouveau réglage « Forum des guildes » dans `/config` → 🏰 Alliance, puis relancer `/recrutement installer` ; le panneau se met à jour tout seul quand un post change
+
 ## [1.5.1] - Recrutement en une étape
 - 📝 Le bouton « Demander à rejoindre » ouvre **directement le formulaire** : plus besoin de cliquer d'abord sur un bouton dans #bienvenue
 - 🕐 Le rôle « En attente » est donné à l'envoi du formulaire

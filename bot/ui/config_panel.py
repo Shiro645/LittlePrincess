@@ -27,6 +27,7 @@ log = logging.getLogger(__name__)
 
 PAGE_SIZE = 25
 TEXT_CHANNELS = [discord.ChannelType.text, discord.ChannelType.news]
+FORUM_CHANNELS = [discord.ChannelType.forum]
 
 
 @dataclass(frozen=True)
@@ -364,8 +365,11 @@ class ReloadButton(discord.ui.Button):
 class ChannelPicker(discord.ui.ChannelSelect):
     def __init__(self, field: cf.Field):
         multi = field.kind == "channels"
-        super().__init__(channel_types=TEXT_CHANNELS, min_values=1, max_values=25 if multi else 1, row=1,
-                         placeholder="Choisir les salons (remplace la liste)…" if multi else "Choisir le salon…")
+        forum = field.item == "forum"
+        super().__init__(channel_types=FORUM_CHANNELS if forum else TEXT_CHANNELS, min_values=1,
+                         max_values=25 if multi else 1, row=1,
+                         placeholder="Choisir les salons (remplace la liste)…" if multi else
+                         "Choisir le forum…" if forum else "Choisir le salon…")
 
     async def callback(self, interaction: discord.Interaction):
         ids = [c.id for c in self.values]
