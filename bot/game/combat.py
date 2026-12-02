@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 STATE_LABELS = {"downed": "À terre", "airborne": "Projeté", "injured": "Blessé"}
-STATE_EMOJIS = {"downed": "💫", "airborne": "🌀", "injured": "🩸"}
+CHAIN_MARK = "↳"                   # chain skill lines start with it (counted by the boss screen)
 CC_STATES = ("downed", "airborne")
 
 ACTION_AUTO = "auto"
@@ -217,18 +217,18 @@ class Battle:
         target.hp = max(0, target.hp - dmg) if not target.is_dummy else target.hp
         target.damage_taken += dealt
         attacker.damage[kind] += dealt
-        icon = {"na": "⚔️", "skill": "✨", "chain": "🔗"}[kind]
+        icon = f"{CHAIN_MARK} " if kind == "chain" else ""
         what = f" *{label}*" if label else ""
         crit_txt = " **CRITIQUE**" if crit else ""
         combo_txt = f" (combo ×{combo})" if combo > 1 else ""
-        line = f"{icon} **{attacker.name}**{what} → {target.name} : {fmt(dealt)}{crit_txt}{combo_txt}"
+        line = f"{icon}**{attacker.name}**{what} → {target.name} : {fmt(dealt)}{crit_txt}{combo_txt}"
         if state and target.alive:
             target.state = state
             target.state_until = self.round + 1
-            line += f" {STATE_EMOJIS[state]} {STATE_LABELS[state]}"
+            line += f" — {STATE_LABELS[state]}"
         self.log(line)
         if not target.alive:
-            self.log(f"💀 **{target.name}** est K.O. !")
+            self.log(f"**{target.name}** est K.O. !")
         elif state:
             self.trigger_chain(attacker, target, state, combo)
         return dealt
@@ -258,7 +258,7 @@ class Battle:
         target.hp += amount
         healer.healed += amount
         who = "se soigne" if target is healer else f"soigne {target.name}"
-        self.log(f"💚 **{healer.name}** {who} : +{fmt(amount)} PV")
+        self.log(f"**{healer.name}** {who} : +{fmt(amount)} PV")
         return True
 
     def needs_heal(self, healer: Fighter) -> bool:
@@ -275,12 +275,12 @@ class Battle:
             state = f.state
             f.state = None
             if self.rng.random() < float(self.cfg.cc_skip_chance):
-                self.log(f"{STATE_EMOJIS[state]} **{f.name}** est {STATE_LABELS[state]} et perd son tour")
+                self.log(f"**{f.name}** est {STATE_LABELS[state]} et perd son tour")
                 return
         if action == ACTION_GUARD:
             f.guarding = True
             if not (f.spec.role == "support" and self.heal(f)):
-                self.log(f"🛡️ **{f.name}** se met en garde")
+                self.log(f"**{f.name}** se met en garde")
             return
         if action == ACTION_AUTO and self.needs_heal(f):
             self.heal(f)
@@ -382,12 +382,12 @@ def boss_turn(battle: Battle, boss: Fighter, attacks: list[BossAttack]) -> None:
     attack = battle.rng.choices(attacks, weights=[max(1, a.weight) for a in attacks])[0]
     if attack.kind == "aoe":
         targets = targets_pool
-        battle.log(f"👹 **{boss.name}** lance *{attack.name}* sur tous les héros !")
+        battle.log(f"**{boss.name}** lance *{attack.name}* sur tous les héros !")
     else:
         target = battle.pick_target(boss)
         targets = [target] if target else []
         if target:
-            battle.log(f"👹 **{boss.name}** lance *{attack.name}* sur {target.name} !")
+            battle.log(f"**{boss.name}** lance *{attack.name}* sur {target.name} !")
     variance = float(battle.cfg.damage_variance)
     for target in targets:
         dmg = target.max_hp * attack.hp_pct / 100
@@ -402,7 +402,7 @@ def boss_turn(battle: Battle, boss: Fighter, attacks: list[BossAttack]) -> None:
             target.state = attack.state
             target.state_until = battle.round + 1
         if not target.alive:
-            battle.log(f"   💀 {target.name} est K.O. ({fmt(dealt)})")
+            battle.log(f"   {target.name} est K.O. ({fmt(dealt)})")
         elif attack.kind != "aoe":
             battle.log(f"   → {fmt(dealt)} dégâts")
     if attack.kind == "aoe":

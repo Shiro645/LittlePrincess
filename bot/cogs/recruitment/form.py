@@ -17,7 +17,7 @@ log = logging.getLogger(__name__)
 
 
 NO_PREFERENCE = ("__none__", "Aucune préférence")
-STYLES = (("Tryhard", "🔥"), ("Académique", "📚"), ("Chill", "😌"))
+STYLES = ("Tryhard", "Académique", "Chill")
 
 
 class RequestModal(BaseModal, title="Demande pour rejoindre une guilde"):
@@ -30,13 +30,12 @@ class RequestModal(BaseModal, title="Demande pour rejoindre une guilde"):
             self.add_item(item)
         self.style = discord.ui.Select(placeholder="Tryhard, académique ou chill…", min_values=1, max_values=1,
                                        required=True,
-                                       options=[discord.SelectOption(label=name, value=name, emoji=emoji)
-                                                for name, emoji in STYLES])
+                                       options=[discord.SelectOption(label=name, value=name) for name in STYLES])
         self.add_item(discord.ui.Label(text="Style de guilde", component=self.style))
         self.wanted: Optional[discord.ui.Select] = None
         if guild_names:
-            options = [discord.SelectOption(label=NO_PREFERENCE[1], value=NO_PREFERENCE[0], emoji="🤷")]
-            options += [discord.SelectOption(label=name[:100], value=name[:100], emoji="🏰") for name in guild_names[:24]]
+            options = [discord.SelectOption(label=NO_PREFERENCE[1], value=NO_PREFERENCE[0])]
+            options += [discord.SelectOption(label=name[:100], value=name[:100]) for name in guild_names[:24]]
             self.wanted = discord.ui.Select(placeholder="Choisir une guilde (facultatif)…", options=options,
                                             required=False)
             self.add_item(discord.ui.Label(text="Guilde souhaitée", component=self.wanted))
@@ -67,7 +66,7 @@ class RequestModal(BaseModal, title="Demande pour rejoindre une guilde"):
         ticket_id = await bot.db.insert("INSERT INTO recruit_tickets (user_id, answers) VALUES (?, ?)",
                                         (member.id, json.dumps(answers, ensure_ascii=False)))
         try:
-            thread = await channel.create_thread(name=f"📨 {answers['ign']} · {member.display_name}"[:100],
+            thread = await channel.create_thread(name=f"{answers['ign']} · {member.display_name}"[:100],
                                                  type=discord.ChannelType.private_thread, invitable=False,
                                                  auto_archive_duration=10080)
         except discord.HTTPException as exc:
@@ -89,7 +88,7 @@ class RequestModal(BaseModal, title="Demande pour rejoindre une guilde"):
         await bot.db.execute("UPDATE recruit_tickets SET thread_id = ?, message_id = ? WHERE id = ?",
                              (thread.id, message.id, ticket_id))
         wanted = f" (souhaite : {answers['wanted']})" if answers["wanted"] else ""
-        await bot.log_event(f"📨 {member.mention} a envoyé une demande de recrutement{wanted} : ticket n°{ticket_id}, "
+        await bot.log_event(f"{member.mention} a envoyé une demande de recrutement{wanted} : ticket n°{ticket_id}, "
                             f"{thread.mention}.")
         await interaction.followup.send("✅ Demande envoyée ! Un admin va l'étudier et te répondra en **message "
                                         "privé** : garde tes MP ouverts pour ce serveur.", ephemeral=True)

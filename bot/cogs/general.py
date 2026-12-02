@@ -15,16 +15,16 @@ from ..ui.format import num
 from ._common import bot_of
 
 HELP_SECTIONS = [
-    ("🎰 Invocations", "`/invoquer` invoquer des héros ou des armes\n`/bannieres` héros et arme vedettes du jour, taux, pitié"),
-    ("🦸 Héros & armes", "`/heros liste` · `/heros info` · `/heros ameliorer`\n`/arme liste` · `/arme equiper` · "
+    ("Invocations", "`/invoquer` invoquer des héros ou des armes\n`/bannieres` héros et arme vedettes du jour, taux, pitié"),
+    ("Héros & armes", "`/heros liste` · `/heros info` · `/heros ameliorer`\n`/arme liste` · `/arme equiper` · "
                        "`/arme retirer` · `/arme ameliorer`"),
-    ("👥 Équipe", "`/team voir` · `/team definir` (le 1er héros est le leader)"),
-    ("📅 Quotidien", "`/daily` récompense du jour\n`/missions` missions du jour et de la semaine"),
-    ("🧩 Wordle", "`/wordle deviner` trouve le héros du jour · `/wordle grille` · `/wordle classement`"),
-    ("⚔️ Colisée", "`/colisee defier` duel avec mise de gemmes · `/colisee stats`"),
-    ("👹 Boss", "Chaque samedi ! `/boss info` · `/boss solo` (rattrapage) · `/boss classement`"),
-    ("🎯 Dummy", "`/dummy tester` teste tes dégâts · `/dummy classement`"),
-    ("🛒 Divers", "`/boutique` · `/donner` · `/succes` · `/titre` · "
+    ("Équipe", "`/team voir` · `/team definir` (le 1er héros est le leader)"),
+    ("Quotidien", "`/daily` récompense du jour\n`/missions` missions du jour et de la semaine"),
+    ("Wordle", "`/wordle deviner` trouve le héros du jour · `/wordle grille` · `/wordle classement`"),
+    ("Colisée", "`/colisee defier` duel avec mise de gemmes · `/colisee stats`"),
+    ("Boss", "Chaque samedi ! `/boss info` · `/boss solo` (rattrapage) · `/boss classement`"),
+    ("Dummy", "`/dummy tester` teste tes dégâts · `/dummy classement`"),
+    ("Divers", "`/boutique` · `/donner` · `/succes` · `/titre` · "
                  "`/profil` · `/classement`"),
 ]
 
@@ -44,7 +44,7 @@ class General(commands.Cog):
     @app_commands.command(name="aide", description="Liste des commandes du bot")
     async def aide(self, interaction: discord.Interaction) -> None:
         bot = bot_of(interaction)
-        e = ui.embed(bot.cfg, f"📖 {bot.cfg.general.bot_name} — aide",
+        e = ui.embed(bot.cfg, f"{bot.cfg.general.bot_name} — aide",
                      "Un petit Guardian Tales pour la guilde : invoque, améliore, compose ton équipe et "
                      "affronte le boss du samedi !")
         for name, value in HELP_SECTIONS:
@@ -82,15 +82,16 @@ class General(commands.Cog):
         e.set_thumbnail(url=target.display_avatar.url)
         e.add_field(name="Niveau", value=f"**{player['level']}** {ui.progress_bar(player['xp'], need)} "
                                          f"{num(player['xp'])}/{num(need)} XP", inline=False)
-        e.add_field(name="Monnaies", value=f"💎 {num(player['gems'])}\n🪙 {num(player['gold'])}\n"
-                                           f"🎫 {player['hero_tickets']} · 🎟️ {player['weapon_tickets']}")
-        e.add_field(name="Collection", value=f"🦸 {len(heroes)}/{len(bot.data.heroes)} héros\n"
-                                             f"🗡️ {len(weapons)} armes\n"
-                                             f"🏆 {len(unlocked)}/{len(bot.cfg.achievements)} succès")
-        e.add_field(name="Activité", value=f"🔥 Série daily : {player['daily_streak']} j\n"
-                                           f"⚔️ Duels : {wins} V / {max(0, duels - wins)} D")
+        e.add_field(name="Monnaies", value=f"{num(player['gems'])} gemmes\n{num(player['gold'])} or\n"
+                                           f"Tickets : {player['hero_tickets']} héros · {player['weapon_tickets']} arme")
+        e.add_field(name="Collection", value=f"{len(heroes)}/{len(bot.data.heroes)} héros\n"
+                                             f"{len(weapons)} armes\n"
+                                             f"{len(unlocked)}/{len(bot.cfg.achievements)} succès")
+        e.add_field(name="Activité", value=f"Série daily : {player['daily_streak']} j\n"
+                                           f"Duels : {wins} V / {max(0, duels - wins)} D")
         if units:
-            team_lines = [("👑 " if i == 0 else "• ") + ui.hero_line(u.hero, u.stars, u.level) for i, u in enumerate(units)]
+            team_lines = ["• " + ui.hero_line(u.hero, u.stars, u.level) + (" · leader" if i == 0 else "")
+                          for i, u in enumerate(units)]
             e.add_field(name=f"Équipe — puissance {num(power(bot.cfg, units))}", value="\n".join(team_lines), inline=False)
         else:
             e.add_field(name="Équipe", value="Aucune équipe : `/team definir`", inline=False)
@@ -118,7 +119,7 @@ class General(commands.Cog):
             if isinstance(value, int):
                 value = f"{num(value)} dégâts"
             lines.append(f"{ui.rank(i)} **{await bot.display_name(row['user_id'])}** — {value}")
-        e = ui.embed(bot.cfg, f"🏅 Classement — {categorie.name}", "\n".join(lines) or "Personne pour l'instant !")
+        e = ui.embed(bot.cfg, f"Classement — {categorie.name}", "\n".join(lines) or "Personne pour l'instant !")
         await interaction.response.send_message(embed=e)
 
 

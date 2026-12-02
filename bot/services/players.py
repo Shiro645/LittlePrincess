@@ -8,7 +8,6 @@ from typing import Optional
 from .context import AppContext
 
 CURRENCIES = ("gems", "gold", "hero_tickets", "weapon_tickets")
-EMOJI = {"gems": "💎", "gold": "🪙", "hero_tickets": "🎫", "weapon_tickets": "🎟️"}
 LABELS = {"gems": "gemmes", "gold": "or", "hero_tickets": "ticket(s) héros", "weapon_tickets": "ticket(s) arme"}
 
 
@@ -17,7 +16,7 @@ def fmt_num(n: int) -> str:
 
 
 def format_rewards(rewards: dict, separator: str = " · ") -> str:
-    parts = [f"{EMOJI[k]} {fmt_num(v)}" for k, v in rewards.items() if k in CURRENCIES and v]
+    parts = [f"{fmt_num(v)} {LABELS[k]}" for k, v in rewards.items() if k in CURRENCIES and v]
     return separator.join(parts) if parts else "rien"
 
 

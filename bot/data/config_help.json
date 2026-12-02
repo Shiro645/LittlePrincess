@@ -61,7 +61,7 @@
  "gacha": "Invocations (gacha)",
  "gacha.cost_single": "gemmes pour 1 invocation",
  "gacha.cost_ten": "gemmes pour 10 invocations",
- "gacha.duplicate_conversion": "Un doublon donne +1★. Au-delà de 5★, il est converti :",
+ "gacha.duplicate_conversion": "Les copies d'un héros le font évoluer (1, 2, 3 puis 5 copies par étoile), une arme en double gagne +1★. Au-delà de 5★, la copie est convertie :",
  "gacha.featured_change_hour": "Heure du changement quotidien du héros vedette (et de son arme exclusive)",
  "gacha.featured_rotation": "Rotation de la bannière vedette (clés de héros 3★, un par jour, dans l'ordre). Liste vide = tous les héros 3★ à tour de rôle, dans un ordre aléatoire.",
  "gacha.featured_share": "Bannière vedette : part des 3★ (ou 5★ arme) qui sont le héros/l'arme vedette",

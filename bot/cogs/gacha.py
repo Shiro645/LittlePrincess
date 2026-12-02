@@ -13,7 +13,7 @@ from .. import timeutil
 from ..config import int_keys
 from ..game import gacha
 from ..game.gacha import HERO
-from ..services.collection import GameError, add_pull_sync
+from ..services.collection import GameError, add_pull_sync, copies_needed
 from ..services.players import debit_sync, ensure_sync, format_rewards
 from ..ui import format as ui
 from ..ui.format import num
@@ -27,22 +27,26 @@ BANNER_CHOICES = [
 
 
 def pull_line(data, outcome, is_hero: bool) -> str:
-    """'<element><role> **Eunha** ★★★ — 🆕 Nouveau 🌟'"""
+    """'<element><role> **Eunha** <stars> — copie 1/3 vers ★★★★ (vedette)'"""
     pull = outcome.pull
     if is_hero:
         hero = data.hero(pull.key)
-        name = f"{ui.ELEMENT_EMOJI.get(hero.element, '')}{ui.ROLE_EMOJI.get(hero.role, '')} **{hero.name}** {ui.rarity(pull.rarity)}"
+        name = f"{ui.ELEMENT_EMOJI.get(hero.element, '')}{ui.ROLE_EMOJI.get(hero.role, '')} **{hero.name}** {ui.hero_stars(hero, pull.rarity)}"
     else:
         weapon = data.weapon(pull.key)
-        name = f"🗡️ **{weapon.name}**{' ✦' if weapon.is_exclusive else ''} {ui.stars(pull.rarity)}"
+        name = f"**{weapon.name}**{' ✦' if weapon.is_exclusive else ''} {ui.stars(pull.rarity)}"
     if outcome.status == "new":
-        status = "🆕 Nouveau"
+        status = "nouveau"
+    elif outcome.status == "copy":
+        status = f"copie {outcome.copies}/{outcome.needed} vers {ui.stars_text(outcome.stars + 1)}"
     elif outcome.status == "star_up":
-        status = f"⬆️ passe {ui.stars_text(outcome.stars)}"
+        status = f"passe {ui.stars_text(outcome.stars)}"
     else:
-        status = f"♻️ {format_rewards(outcome.converted)}"
-    tags = (" 🌟" if pull.featured else "") + (" 🛡️" if pull.pity else "")
-    return f"{name} — {status}{tags}"
+        status = f"converti en {format_rewards(outcome.converted)}"
+    tags = [tag for tag, on in (("vedette", pull.featured), ("garanti", pull.pity)) if on]
+    return f"{name} — {status}" + (f" ({', '.join(tags)})" if tags else "")
+
+
 COUNT_CHOICES = [app_commands.Choice(name="x1", value=1), app_commands.Choice(name="x10", value=10)]
 
 
@@ -95,9 +99,10 @@ class Gacha(commands.Cog):
         best = max(outcomes, key=lambda o: o.pull.rarity)
         lines = [pull_line(data, o, is_hero) for o in sorted(outcomes, key=lambda o: -o.pull.rarity)]
         jackpot = best.pull.rarity >= top
-        title = ("✨ Invocation légendaire !" if jackpot else "🎰 Invocation") + f" · {banner.name}"
-        legend = "🌟 vedette · 🛡️ pitié · ✦ arme exclusive" if not is_hero else "🌟 vedette · 🛡️ pitié"
-        e = ui.embed(cfg, title, "\n".join(lines) + f"\n\n-# {legend}", colour=ui.RARITY_COLORS.get(best.pull.rarity))
+        title = ("Invocation légendaire !" if jackpot else "Invocation") + f" · {banner.name}"
+        legend = "\n\n-# ✦ arme exclusive · garanti = obtenu par la pitié" if not is_hero else \
+            "\n\n-# garanti = obtenu par la pitié"
+        e = ui.embed(cfg, title, "\n".join(lines) + legend, colour=ui.RARITY_COLORS.get(best.pull.rarity))
         image = data.hero(best.pull.key).image_url if is_hero else data.weapon(best.pull.key).image_url
         if image:
             e.set_thumbnail(url=image)
@@ -116,17 +121,17 @@ class Gacha(commands.Cog):
         change = gacha.rotation_start(now, int(cfg.gacha.featured_change_hour)) + timedelta(days=1)
         share = int(float(cfg.gacha.featured_share) * 100)
 
-        e = ui.embed(cfg, "🎰 Bannières du jour", f"Prochaine vedette {timeutil.discord_ts(change)}")
+        e = ui.embed(cfg, "Bannières du jour", f"Prochaine vedette {timeutil.discord_ts(change)}")
         featured = data.hero(banners["featured"].featured_hero) if banners["featured"].featured_hero else None
         if featured:
-            e.add_field(name=f"🌟 Héros vedette : {featured.name}", inline=False,
-                        value=f"{ui.rarity(featured.rarity)}　{ui.element(featured.element)}　{ui.role(featured.role)}\n"
+            e.add_field(name=f"Héros vedette : {featured.name}", inline=False,
+                        value=f"{ui.hero_stars(featured)}　{ui.element(featured.element)}　{ui.role(featured.role)}\n"
                               f"{share} % des 3★ obtenus sur cette bannière sont {featured.name}.")
             if featured.image_url:
                 e.set_thumbnail(url=featured.image_url)
         weapon = data.weapon(banners["weapon"].featured_weapon) if banners["weapon"].featured_weapon else None
         if weapon:
-            e.add_field(name=f"🗡️ Arme vedette : {weapon.name}", inline=False,
+            e.add_field(name=f"Arme vedette : {weapon.name}", inline=False,
                         value=f"{ui.stars(weapon.rarity)}　Arme exclusive de **{featured.name if featured else '?'}**\n"
                               f"{share} % des armes 5★ obtenues sont celle-ci.")
 
@@ -137,12 +142,14 @@ class Gacha(commands.Cog):
         e.add_field(name="Taux héros", value=rates(cfg.gacha.hero_rates, ui.rarity), inline=False)
         e.add_field(name="Taux armes", value=rates(cfg.gacha.weapon_rates, ui.stars) + "\n-# 5★ = armes exclusives",
                     inline=False)
-        e.add_field(name="Coût", value=f"x1 : 💎 {num(cfg.gacha.cost_single)}\nx10 : 💎 {num(cfg.gacha.cost_ten)}\n"
-                                       f"-# ou 🎫 / 🎟️ avec l'option `ticket`")
+        e.add_field(name="Coût", value=f"x1 : {num(cfg.gacha.cost_single)} gemmes\nx10 : {num(cfg.gacha.cost_ten)} gemmes\n"
+                                       f"-# ou des tickets avec l'option `ticket`")
         e.add_field(name="Ta pitié", value=f"Héros : **{player['pity_hero']}**/{cfg.gacha.pity_hero}\n"
                                            f"Armes : **{player['pity_weapon']}**/{cfg.gacha.pity_weapon}\n"
                                            f"-# 3★ / 5★ garanti au bout")
-        e.set_footer(text="Doublon = +1★ (max 5★), au-delà converti en gemmes et or")
+        steps = " · ".join(f"{s - 1}→{s}★ : {copies_needed(cfg, s)}" for s in range(2, int(cfg.progression.star_max) + 1))
+        e.set_footer(text=f"Copies d'un héros pour gagner une étoile : {steps}. Arme en double : +1★. "
+                          "Au-delà de 5★, converti en gemmes et or.")
         await interaction.response.send_message(embed=e, ephemeral=True)
 
 

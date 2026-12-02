@@ -45,7 +45,7 @@ def transfer_status(bot, ticket) -> str:
         return f"❌ Refusé{who}"
 
     def agreement(by: Optional[int], name: str, side: str) -> str:
-        return f"✅ {side} ({name}) : accord de <@{by}>" if by else f"⏳ {side} ({name}) : en attente d'un chef ou officier"
+        return f"✅ {side} ({name}) : accord de <@{by}>" if by else f"{side} ({name}) : en attente d'un chef ou officier"
 
     return "\n".join((agreement(ticket["from_ok_by"], guild_name(bot, ticket["from_role"]), "Départ"),
                       agreement(ticket["to_ok_by"], guild_name(bot, ticket["guild_role"]), "Arrivée")))
@@ -54,7 +54,7 @@ def transfer_status(bot, ticket) -> str:
 def transfer_embed(bot, ticket, member: Optional[discord.Member]) -> discord.Embed:
     answers = json.loads(ticket["answers"])
     who = member.display_name if member else f"<@{ticket['user_id']}>"
-    e = discord.Embed(title=f"🔁 Transfert de {who}"[:256],
+    e = discord.Embed(title=f"Transfert de {who}"[:256],
                       color=discord.Color(STATUS_COLOR.get(ticket["status"], 0x5865F2)))
     if member:
         e.set_author(name=f"{member.display_name} (@{member.name})", icon_url=member.display_avatar.url)
@@ -89,7 +89,7 @@ class TransferModal(BaseModal, title="Demande de transfert"):
         super().__init__(timeout=900)
         self.current = current
         self.target = discord.ui.Select(placeholder="Choisir la guilde…", options=[
-            discord.SelectOption(label=g.name[:100], value=str(g.role), emoji="🏰") for g in targets[:25]])
+            discord.SelectOption(label=g.name[:100], value=str(g.role)) for g in targets[:25]])
         self.add_item(discord.ui.Label(text="Guilde visée", description=f"Tu es actuellement dans {current.name}."[:100],
                                        component=self.target))
         self.reason = discord.ui.TextInput(label="Pourquoi changer de guilde ?", style=discord.TextStyle.paragraph,
@@ -113,7 +113,7 @@ class TransferModal(BaseModal, title="Demande de transfert"):
             "INSERT INTO recruit_tickets (user_id, answers, kind, from_role, guild_role) VALUES (?, ?, 'transfer', ?, ?)",
             (member.id, json.dumps(answers, ensure_ascii=False), self.current.role, target.role))
         try:
-            thread = await channel.create_thread(name=f"🔁 {member.display_name} · {self.current.name} → {target.name}"[:100],
+            thread = await channel.create_thread(name=f"{member.display_name} · {self.current.name} → {target.name}"[:100],
                                                  type=discord.ChannelType.private_thread, invitable=False,
                                                  auto_archive_duration=10080)
         except discord.HTTPException as exc:
@@ -134,7 +134,7 @@ class TransferModal(BaseModal, title="Demande de transfert"):
         await add_to_thread(thread, list({m for r in admins for m in r.members} | set(chiefs)))
         await bot.db.execute("UPDATE recruit_tickets SET thread_id = ?, message_id = ? WHERE id = ?",
                              (thread.id, message.id, ticket_id))
-        await bot.log_event(f"🔁 {member.mention} demande un transfert **{self.current.name}** → **{target.name}** : "
+        await bot.log_event(f"{member.mention} demande un transfert **{self.current.name}** → **{target.name}** : "
                             f"ticket n°{ticket_id}, {thread.mention}.")
         await interaction.followup.send("✅ Demande de transfert envoyée ! Les chefs des deux guildes vont l'étudier : "
                                         "tu recevras la réponse en **message privé**.", ephemeral=True)
@@ -144,10 +144,10 @@ class TransferButton(discord.ui.DynamicItem[discord.ui.Button], template=r"lp:re
     """Agree for the guild left ("from"), for the guild joined ("to"), or refuse."""
 
     def __init__(self, action: str, ticket_id: int, name: str = "", disabled: bool = False):
-        label, emoji, style = {"from": (f"Accord départ : {name}", "📤", discord.ButtonStyle.primary),
-                               "to": (f"Accord arrivée : {name}", "📥", discord.ButtonStyle.success),
-                               "refuse": ("Refuser", "✖️", discord.ButtonStyle.danger)}[action]
-        super().__init__(discord.ui.Button(label=label[:80], emoji=emoji, style=style, disabled=disabled,
+        label, style = {"from": (f"Accord départ : {name}", discord.ButtonStyle.primary),
+                        "to": (f"Accord arrivée : {name}", discord.ButtonStyle.success),
+                        "refuse": ("Refuser", discord.ButtonStyle.danger)}[action]
+        super().__init__(discord.ui.Button(label=label[:80], style=style, disabled=disabled,
                                            custom_id=f"lp:rec:tr:{action}:{ticket_id}"))
         self.action, self.ticket_id = action, ticket_id
 
@@ -226,7 +226,7 @@ class TransferButton(discord.ui.DynamicItem[discord.ui.Button], template=r"lp:re
         player = await fetch_user(bot, ticket["user_id"])
         sent = player is not None and await send_dm(player, rcfg(bot).messages.transfer_refused)
         await refresh_ticket(bot, self.ticket_id, interaction,
-                             f"✖️ {user.mention} refuse le transfert. Ticket fermé."
+                             f"{user.mention} refuse le transfert. Ticket fermé."
                              + ("" if sent else "\n⚠️ MP impossible (messages privés fermés)."))
         await log_decision(bot, self.ticket_id, interaction, f"refuse le transfert de <@{ticket['user_id']}>", sent)
         await close_thread(interaction.channel)
@@ -248,7 +248,7 @@ async def transfer_now(bot, staff: discord.abc.User, member: discord.Member, tar
     # A transfer request still open for this member is settled
     await bot.db.execute("UPDATE recruit_tickets SET status = 'accepted', handled_by = ?, closed_at = datetime('now') "
                          "WHERE user_id = ? AND kind = 'transfer' AND status = 'open'", (staff.id, member.id))
-    await bot.log_event(f"🛠️ {staff.mention} transfère {member.mention} : **{current.name}** → **{target.name}**."
+    await bot.log_event(f"{staff.mention} transfère {member.mention} : **{current.name}** → **{target.name}**."
                         + ("" if sent else " ⚠️ MP impossible (messages privés fermés)."))
     return (f"✅ {member.mention} passe de **{current.name}** à **{target.name}**"
             + (", MP envoyé." if sent else ". ⚠️ MP impossible (messages privés fermés)."))

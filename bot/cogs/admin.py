@@ -88,7 +88,7 @@ class Admin(commands.Cog):
             await bot.db.set_meta("update_channel", "")
             channel = bot.get_channel(int(update_channel))
             if announced == current:
-                await bot.safe_send(channel, f"ℹ️ Redémarré, mais toujours en v{current} (pas de nouvelle image).")
+                await bot.safe_send(channel, f"Redémarré, mais toujours en v{current} (pas de nouvelle image).")
             else:
                 await bot.safe_send(channel, f"✅ Mise à jour terminée : **v{current}**")
         if announced == current:
@@ -97,7 +97,7 @@ class Admin(commands.Cog):
         await bot.db.set_meta("announced_version", current)
         if not sections:
             return
-        e = ui.embed(bot.cfg, f"🆕 {bot.cfg.general.bot_name} v{current}", "Voici les nouveautés :")
+        e = ui.embed(bot.cfg, f"{bot.cfg.general.bot_name} v{current}", "Voici les nouveautés :")
         for version, title, body in sections[-5:]:
             e.add_field(name=f"v{version} {title}"[:256], value=body[:1024] or "—", inline=False)
         await bot.safe_send(bot.channel("announcements"), embed=e)
@@ -152,7 +152,7 @@ class Admin(commands.Cog):
             if notify and notified != remote:
                 await self.bot.db.set_meta("notified_version", remote)
                 await self.bot.notify_staff(
-                    f"🆕 La version **v{remote}** est disponible (actuelle : v{self.bot.version}). "
+                    f"La version **v{remote}** est disponible (actuelle : v{self.bot.version}). "
                     "Lance `/bot update` pour l'installer (laisse quelques minutes à GitHub pour construire l'image).")
         return remote
 
@@ -164,7 +164,7 @@ class Admin(commands.Cog):
         bot = bot_of(interaction)
         data = bot.data
         uptime = int(time.time() - self.started)
-        e = ui.embed(bot.cfg, f"🤖 {bot.cfg.general.bot_name} v{bot.version}")
+        e = ui.embed(bot.cfg, f"{bot.cfg.general.bot_name} v{bot.version}")
         source = "API gtales.top" if data.source == "api" else "⚠️ données de démarrage (pas de token API)"
         synced = data.fetched_at.astimezone(timezone.utc).strftime("%d/%m/%Y %H:%M UTC") if data.fetched_at else "jamais"
         e.add_field(name="Données", value=f"{len(data.heroes)} héros · {len(data.weapons)} armes\n{source}\nSynchro : {synced}")
@@ -183,7 +183,7 @@ class Admin(commands.Cog):
         if remote is None:
             text = "Impossible de récupérer la version distante (dépôt inaccessible ?)."
         elif updates.is_newer(remote, current):
-            text = f"🆕 v{remote} disponible (actuelle v{current}). Lance `/bot update`."
+            text = f"v{remote} disponible (actuelle v{current}). Lance `/bot update`."
         else:
             text = f"✅ Le bot est à jour (v{current})."
         await interaction.followup.send(text, ephemeral=True)
@@ -193,7 +193,7 @@ class Admin(commands.Cog):
     async def update(self, interaction: discord.Interaction) -> None:
         bot = bot_of(interaction)
         await interaction.response.send_message(
-            "🔄 Mise à jour demandée à Watchtower… Si une nouvelle image existe, le bot va redémarrer "
+            "Mise à jour demandée à Watchtower… Si une nouvelle image existe, le bot va redémarrer "
             "et annoncer les nouveautés.", ephemeral=True)
         await bot.db.set_meta("update_channel", str(interaction.channel_id))
         ok, detail = await updates.trigger_watchtower(str(bot.cfg["update"].watchtower_url))
@@ -201,7 +201,7 @@ class Admin(commands.Cog):
         await bot.db.set_meta("update_channel", "")
         if ok:
             await interaction.followup.send(
-                f"ℹ️ Watchtower n'a pas redémarré le bot : aucune nouvelle image trouvée (v{bot.version}). "
+                f"Watchtower n'a pas redémarré le bot : aucune nouvelle image trouvée (v{bot.version}). "
                 "Si tu viens de publier une mise à jour, l'image est peut-être encore en construction sur GitHub.",
                 ephemeral=True)
         else:
@@ -221,7 +221,7 @@ class Admin(commands.Cog):
         count, removed = await self.bot.sync_commands()
         text = f"✅ {count} commandes synchronisées sur le serveur."
         if removed:
-            text += f"\n🧹 Anciennes commandes globales supprimées : {', '.join(f'`/{n}`' for n in removed)}"
+            text += f"\nAnciennes commandes globales supprimées : {', '.join(f'`/{n}`' for n in removed)}"
         text += "\nSi Discord affiche encore d'anciennes commandes, recharge l'application (Ctrl+R)."
         await interaction.followup.send(text, ephemeral=True)
 
@@ -239,7 +239,7 @@ class Admin(commands.Cog):
         await interaction.response.send_message(text, allowed_mentions=discord.AllowedMentions.none())
         logs = self.bot.log_channel()
         if logs and interaction.channel_id != logs.id:
-            await self.bot.log_event(f"🛠️ {interaction.user.mention} : {text}")
+            await self.bot.log_event(f"{interaction.user.mention} : {text}")
 
     @admin.command(name="donner", description="Donner des gemmes, de l'or ou des tickets à un membre")
     @app_commands.describe(membre="Le membre", ressource="Gemmes, or, tickets héros ou tickets arme", montant="Quantité")
@@ -283,7 +283,7 @@ class Admin(commands.Cog):
         new, star_count, level = await bot.db.transaction(
             lambda conn: set_owned(conn, bot.cfg, "heroes", "hero_key", membre.id, hero.key, hero.rarity, etoiles, niveau))
         verb = "reçoit" if new else "a maintenant"
-        await self.log_action(interaction, f"✅ {membre.mention} {verb} **{hero.name}** {ui.stars(star_count)} niv. {level}.")
+        await self.log_action(interaction, f"✅ {membre.mention} {verb} **{hero.name}** {ui.hero_stars(hero, star_count)} niv. {level}.")
 
     @admin.command(name="heros-retirer", description="Retirer un héros à un membre")
     @app_commands.describe(membre="Le membre", heros="Le héros à retirer")
@@ -306,7 +306,7 @@ class Admin(commands.Cog):
                              [(membre.id, i, k) for i, k in enumerate(keys)])
 
         await bot.db.transaction(_tx)
-        await self.log_action(interaction, f"🗑️ **{hero.name}** retiré à {membre.mention} (et de son équipe).")
+        await self.log_action(interaction, f"**{hero.name}** retiré à {membre.mention} (et de son équipe).")
 
     @admin.command(name="arme", description="Donner une arme à un membre, ou changer ses étoiles et son niveau")
     @app_commands.describe(membre="Le membre", arme="L'arme", etoiles="Étoiles (vide = rareté de base ou inchangé)",
@@ -322,7 +322,7 @@ class Admin(commands.Cog):
             lambda conn: set_owned(conn, bot.cfg, "weapons", "weapon_key", membre.id, weapon.key, weapon.rarity,
                                    etoiles, niveau))
         verb = "reçoit" if new else "a maintenant"
-        await self.log_action(interaction, f"✅ {membre.mention} {verb} 🗡️ **{weapon.name}** {ui.stars(star_count)} niv. {level}.")
+        await self.log_action(interaction, f"✅ {membre.mention} {verb} **{weapon.name}** {ui.stars(star_count)} niv. {level}.")
 
     @admin.command(name="arme-retirer", description="Retirer une arme à un membre")
     @app_commands.describe(membre="Le membre", arme="L'arme à retirer")
@@ -341,7 +341,7 @@ class Admin(commands.Cog):
                          (membre.id, weapon.key))
 
         await bot.db.transaction(_tx)
-        await self.log_action(interaction, f"🗑️ 🗡️ **{weapon.name}** retirée à {membre.mention} (déséquipée si besoin).")
+        await self.log_action(interaction, f"**{weapon.name}** retirée à {membre.mention} (déséquipée si besoin).")
 
     @admin.command(name="xp", description="Donner de l'XP de compte à un membre")
     @app_commands.describe(membre="Le membre", montant="XP à donner (les montées de niveau sont annoncées)")
@@ -369,9 +369,9 @@ class Admin(commands.Cog):
                 conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (membre.id,))
 
         await bot.db.transaction(_tx)
-        await interaction.response.send_message(f"🗑️ Données de {membre.mention} effacées.", ephemeral=True,
+        await interaction.response.send_message(f"Données de {membre.mention} effacées.", ephemeral=True,
                                                 allowed_mentions=discord.AllowedMentions.none())
-        await bot.log_event(f"🛠️ {interaction.user.mention} : 🗑️ données de {membre.mention} effacées.")
+        await bot.log_event(f"{interaction.user.mention} : données de {membre.mention} effacées.")
 
     @admin.command(name="boss-lancer", description="Lancer un raid de boss maintenant")
     @staff_only()
@@ -379,7 +379,7 @@ class Admin(commands.Cog):
         cog = self.bot.get_cog("Boss")
         message = await cog.admin_start()  # type: ignore[union-attr]
         await interaction.response.send_message(message, ephemeral=True)
-        await self.bot.log_event(f"🛠️ {interaction.user.mention} : /admin boss-lancer → {message}")
+        await self.bot.log_event(f"{interaction.user.mention} : /admin boss-lancer → {message}")
 
     @admin.command(name="boss-terminer", description="Terminer le boss en cours et distribuer les récompenses")
     @staff_only()
@@ -388,7 +388,7 @@ class Admin(commands.Cog):
         await interaction.response.defer(ephemeral=True)
         message = await cog.admin_finish()  # type: ignore[union-attr]
         await interaction.followup.send(message, ephemeral=True)
-        await self.bot.log_event(f"🛠️ {interaction.user.mention} : /admin boss-terminer → {message}")
+        await self.bot.log_event(f"{interaction.user.mention} : /admin boss-terminer → {message}")
 
     @admin.command(name="annonce", description="Republier les nouveautés de la version actuelle")
     @staff_only()
@@ -398,10 +398,10 @@ class Admin(commands.Cog):
         if not sections:
             raise GameError("Aucune entrée dans le CHANGELOG pour cette version.")
         version, title, body = sections[-1]
-        e = ui.embed(bot.cfg, f"🆕 {bot.cfg.general.bot_name} v{version} {title}", body[:4000])
+        e = ui.embed(bot.cfg, f"{bot.cfg.general.bot_name} v{version} {title}", body[:4000])
         channel = bot.channel("announcements") or interaction.channel
         await bot.safe_send(channel, embed=e)
-        await interaction.response.send_message("📣 Annonce publiée.", ephemeral=True)
+        await interaction.response.send_message("Annonce publiée.", ephemeral=True)
 
 
 async def setup(bot) -> None:

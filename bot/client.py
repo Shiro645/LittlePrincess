@@ -74,10 +74,10 @@ class Tree(app_commands.CommandTree):
 
     async def on_error(self, interaction: discord.Interaction, error: app_commands.AppCommandError) -> None:
         if isinstance(error, app_commands.CheckFailure):
-            await reply(interaction, "⛔ Tu n'as pas la permission d'utiliser cette commande.", ephemeral=True)
+            await reply(interaction, "Tu n'as pas la permission d'utiliser cette commande.", ephemeral=True)
             return
         if isinstance(error, app_commands.CommandOnCooldown):
-            await reply(interaction, f"⏳ Patiente encore {error.retry_after:.0f} s.", ephemeral=True)
+            await reply(interaction, f"Patiente encore {error.retry_after:.0f} s.", ephemeral=True)
             return
         await show_error(interaction, getattr(error, "original", error))
 
@@ -218,7 +218,7 @@ class LittlePrincess(commands.Bot):
         channel = self.channel("achievements") or fallback
         lines = []
         for ach in unlocked:
-            line = f"🏆 **{ach['name']}** — {ach['description']} ({format_rewards(ach.get('reward') or {})})"
+            line = f"**{ach['name']}** — {ach['description']} ({format_rewards(ach.get('reward') or {})})"
             if ach.get("title"):
                 line += f" · titre « {ach['title']} » débloqué"
             lines.append(line)
@@ -232,10 +232,10 @@ class LittlePrincess(commands.Bot):
             return
         if result.leveled_up:
             channel = self.channel("level_up") or fallback
-            text = (f"🎉 {member.mention} passe au **niveau {result.new_level}** ! "
+            text = (f"{member.mention} passe au **niveau {result.new_level}** ! "
                     f"Récompense : {format_rewards(result.rewards)}")
             if result.titles:
-                text += "\n🏷️ Nouveau titre : " + ", ".join(f"« {t} »" for t in result.titles) + " (`/titre`)"
+                text += "\nNouveau titre : " + ", ".join(f"« {t} »" for t in result.titles) + " (`/titre`)"
             await self.safe_send(channel, text, allowed_mentions=discord.AllowedMentions(users=[member]))
         await self.notify_achievements(member, result.achievements, fallback)
 
@@ -260,12 +260,12 @@ class LittlePrincess(commands.Bot):
         log.error("Error in %s", describe_interaction(interaction), exc_info=error)
         logs = self.log_channel()
         if is_staff(self.cfg, interaction.user):
-            text = f"💥 Erreur inattendue : {describe_error(error)}."
+            text = f"Erreur inattendue : {describe_error(error)}."
             text += (f"\nDétail dans {logs.mention}." if logs else
                      "\nDétail dans la console du bot. Choisis le salon « Logs » dans `/config` → Salons pour le voir "
                      "sur Discord.")
         else:
-            text = "💥 Une erreur inattendue est survenue. " + ("Le staff a été prévenu." if logs else "Préviens le staff.")
+            text = "Une erreur inattendue est survenue. " + ("Le staff a été prévenu." if logs else "Préviens le staff.")
         try:
             await reply(interaction, text[:2000], ephemeral=True)
         except discord.HTTPException:

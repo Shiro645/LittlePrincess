@@ -27,7 +27,7 @@ PANEL_KEY = "recruit_panel"        # meta: "channel_id:message_id" of the public
 
 def card_embed(bot, card: GuildCard, index: int, total: int, server: Optional[discord.Guild]) -> discord.Embed:
     """A guild presentation: post title, post body, post tags and places."""
-    e = ui.embed(bot.cfg, f"🏰 {card.name}"[:256], card.description[:4096])
+    e = ui.embed(bot.cfg, f"{card.name}"[:256], card.description[:4096])
     if card.tags:
         e.add_field(name="Style", value=" · ".join(card.tags)[:1024])
     role = role_of(server, card.role) if server else None
@@ -52,7 +52,7 @@ def panel_view(cards: list[GuildCard], index: int, timeout: Optional[float] = No
 def panel_content(bot, server: Optional[discord.Guild]) -> dict:
     """The public panel: the request text, then the first guild."""
     cards = alliance_guilds(bot)
-    intro = ui.embed(bot.cfg, "📝 Demande pour rejoindre une guilde", rcfg(bot).messages.request_panel)
+    intro = ui.embed(bot.cfg, "Demande pour rejoindre une guilde", rcfg(bot).messages.request_panel)
     intro.set_footer(text="Déjà dans une guilde de l'alliance ? Le même bouton sert à demander un transfert.")
     embeds = [intro]
     if cards:
@@ -103,7 +103,7 @@ async def open_form(interaction: discord.Interaction) -> None:
 
 class RequestButton(discord.ui.Button):
     def __init__(self, row: Optional[int] = None):
-        super().__init__(label="Demander à rejoindre", emoji="📝", style=discord.ButtonStyle.primary,
+        super().__init__(label="Demander à rejoindre", style=discord.ButtonStyle.primary,
                          custom_id=REQUEST_ID, row=row)
 
     async def callback(self, interaction: discord.Interaction) -> None:
@@ -143,7 +143,7 @@ class WelcomeView(BaseView):
     def __init__(self):
         super().__init__(timeout=None)
 
-    @discord.ui.button(label="Je veux rejoindre une guilde", emoji="🏰", style=discord.ButtonStyle.success,
+    @discord.ui.button(label="Je veux rejoindre une guilde", style=discord.ButtonStyle.success,
                        custom_id=WELCOME_ID)
     async def join(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await open_form(interaction)

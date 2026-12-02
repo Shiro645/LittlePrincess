@@ -209,7 +209,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         # Public panel: request text, first guild (alphabetical), "<" n/total ">", request button
         content = panel_content(self.bot, server)
         self.assertEqual(len(content["embeds"]), 2)
-        self.assertEqual(content["embeds"][1].title, "🏰 Invaders")
+        self.assertEqual(content["embeds"][1].title, "Invaders")
         ids = [getattr(child, "item", child).custom_id for child in content["view"].children]
         self.assertEqual(ids, ["lp:rec:card:p:1", "lp:rec:pos", "lp:rec:card:n:1", "lp:rec:request"])
 
@@ -220,10 +220,10 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         await show_card(public, 1)
         kwargs = public.response.send_message.await_args.kwargs
         self.assertTrue(kwargs["ephemeral"])
-        self.assertEqual(kwargs["embed"].title, "🏰 Kanterbury")
+        self.assertEqual(kwargs["embed"].title, "Kanterbury")
         self.assertEqual(kwargs["embed"].description, "Guilde chill")
         fields = {f.name: f.value for f in kwargs["embed"].fields}
-        self.assertEqual((fields["Style"], fields["Places"]), ("😌 chill", "0/30 membres"))
+        self.assertEqual((fields["Style"], fields["Places"]), ("😌 chill", "0/30 membres"))     # the forum's own tags
         public.response.edit_message.assert_not_awaited()
 
         # ">" on the private copy: it moves in place, and wraps around
@@ -231,7 +231,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         private.message = MagicMock()
         private.message.flags.ephemeral = True
         await show_card(private, 2)
-        self.assertEqual(private.response.edit_message.await_args.kwargs["embed"].title, "🏰 Invaders")
+        self.assertEqual(private.response.edit_message.await_args.kwargs["embed"].title, "Invaders")
 
         # A single guild: no arrows
         single = panel_view([GuildCard("Kanterbury", 100, 30)], 0)
@@ -346,9 +346,9 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.cog.problems), 1, self.cog.problems)
         self.assertIn("« Staff »", self.cog.problems[0])
         lines = [call.args[0] for call in logs.send.await_args_list]
-        self.assertIn("🏰 Nouvelle guilde **Kanterbury** (<#1>) : rôle <@&300> créé.", lines)
-        self.assertIn("🎭 <@7> a reçu le rôle <@&300> (Guilde du forum : auteur du post « Kanterbury »)", lines)
-        self.assertIn("🏰 Nouvelle guilde **Invaders** (<#2>) : rôle <@&200> existant repris.", lines)
+        self.assertIn("Nouvelle guilde **Kanterbury** (<#1>) : rôle <@&300> créé.", lines)
+        self.assertIn("<@7> a reçu le rôle <@&300> (Guilde du forum : auteur du post « Kanterbury »)", lines)
+        self.assertIn("Nouvelle guilde **Invaders** (<#2>) : rôle <@&200> existant repris.", lines)
 
         # The saved links survive a restart: the guilds are known before the forum is read
         from bot.cogs.recruitment.cog import Recruitment
@@ -364,7 +364,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         created.edit.assert_awaited_once()
         self.assertEqual(created.name, "Kanterbury II")
         self.assertEqual(server.create_role.await_count, 1)
-        self.assertIn("✏️ Guilde renommée : **Kanterbury** → **Kanterbury II** (rôle <@&300>).",
+        self.assertIn("Guilde renommée : **Kanterbury** → **Kanterbury II** (rôle <@&300>).",
                       [call.args[0] for call in logs.send.await_args_list])
 
         # Archived posts unreadable: Invaders may still exist, it is not forgotten
@@ -377,7 +377,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         await self.cog.sync()
         self.assertNotIn("Invaders", [c.name for c in self.cog.guilds])
         notice = logs.send.await_args_list[-1]
-        self.assertEqual(notice.args[0], "🗑️ Le post de la guilde **Invaders** n'existe plus : elle n'est plus "
+        self.assertEqual(notice.args[0], "Le post de la guilde **Invaders** n'existe plus : elle n'est plus "
                                          "proposée. Son rôle <@&200> est gardé : le bouton ci-dessous le supprime.")
         button = notice.kwargs["view"].children[0]
         self.assertEqual((button.item.custom_id, button.item.label), ("lp:rec:purge:200:0", "Supprimer le rôle"))
@@ -427,8 +427,8 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(rights[self.roles[21]].view_channel)                     # leaders see only their guild's
         self.assertTrue(rights[bot_member].manage_channels)
         lines = [c.args[0] for c in logs.send.await_args_list]
-        self.assertIn("💬 Salon <#600> créé pour la guilde **Kanterbury**.", lines)
-        self.assertIn("💬 Salon <#610> existant repris pour la guilde **Invaders**.", lines)
+        self.assertIn("Salon <#600> créé pour la guilde **Kanterbury**.", lines)
+        self.assertIn("Salon <#610> existant repris pour la guilde **Invaders**.", lines)
         saved = {r["name"]: r["channel_id"] for r in await self.db.fetchall("SELECT * FROM guild_posts")}
         self.assertEqual(saved, {"Kanterbury": 600, "Invaders": 610})
 
@@ -439,7 +439,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(channels[600].edit.await_args.kwargs["name"], "kanterbury-ii")
 
         # A name chosen by hand is kept (until the post is renamed); a bot name in capitals goes lowercase
-        channels[600].name, channels[610].name = "🏰-kanterbury", "INVADERS"
+        channels[600].name, channels[610].name = "-kanterbury", "INVADERS"
         channels[600].edit.reset_mock()
         channels[610].edit.reset_mock()
         await self.cog.sync()
@@ -465,7 +465,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         server = self.server()
         server.get_channel.side_effect = lambda cid: channel if cid == 600 else None
         notice = MagicMock()
-        notice.content = "🗑️ Le post de la guilde **Kanterbury** n'existe plus…"
+        notice.content = "Le post de la guilde **Kanterbury** n'existe plus…"
         notice.edit = AsyncMock()
 
         # A player cannot use it
@@ -545,7 +545,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         await self.cog.on_thread_create(thread)
         await self.cog.refresh()
         embeds = panel_message.edit.await_args.kwargs["embeds"]
-        self.assertEqual(embeds[1].title, "🏰 Kanterbury")
+        self.assertEqual(embeds[1].title, "Kanterbury")
         self.assertEqual(embeds[1].description, "Guilde chill")
 
     async def test_public_panel_redrawn(self):
@@ -562,7 +562,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         await self.db.set_meta("recruit_panel", "700:42")
         await cog.update_panel()
         channel.get_partial_message.assert_called_with(42)
-        self.assertEqual(message.edit.await_args.kwargs["embeds"][1].title, "🏰 Kanterbury")
+        self.assertEqual(message.edit.await_args.kwargs["embeds"][1].title, "Kanterbury")
 
     async def test_refuse_removes_pending(self):
         from bot.cogs.recruitment.tickets import TicketButton
@@ -607,13 +607,13 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         await select.callback(staff_click())
         await TicketButton("accept", tid).callback(staff_click())
         self.assertEqual([call.args[0] for call in logs.send.await_args_list], [
-            f"🎫 Ticket n°{tid} (<#555>) : <@1> oriente <@50> vers **Kanterbury**.",
-            "🎭 <@50> a reçu les rôles <@&13>, <@&100> et perdu les rôles <@&11>, <@&12> "
+            f"Ticket n°{tid} (<#555>) : <@1> oriente <@50> vers **Kanterbury**.",
+            "<@50> a reçu les rôles <@&13>, <@&100> et perdu les rôles <@&11>, <@&12> "
             "(Recrutement : validé dans Kanterbury)",
-            f"🎫 Ticket n°{tid} (<#555>) : <@1> valide <@50> dans **Kanterbury**.",
+            f"Ticket n°{tid} (<#555>) : <@1> valide <@50> dans **Kanterbury**.",
         ])
         self.assertEqual(roles_log(player, [self.roles[11]], [], "Recrutement : demande envoyée"),
-                         "🎭 <@50> a reçu le rôle <@&11> (Recrutement : demande envoyée)")
+                         "<@50> a reçu le rôle <@&11> (Recrutement : demande envoyée)")
         self.assertEqual(roles_log(player, [self.roles[11]], [], "R", "le bot ne peut pas"),
                          "⚠️ Rôles de <@50> non modifiés (R) : le bot ne peut pas.")
 
@@ -671,7 +671,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         await select.callback(interaction)
         self.assertEqual([call.args[0] for call in interaction.channel.add_user.await_args_list], [leader_k, officer_k])
         note = interaction.followup.send.await_args
-        self.assertIn("👑 Chefs et officiers de **Kanterbury** ajoutés au ticket : <@2> <@3>", note.args[0])
+        self.assertIn("Chefs et officiers de **Kanterbury** ajoutés au ticket : <@2> <@3>", note.args[0])
         self.assertEqual([u.id for u in note.kwargs["allowed_mentions"].users], [2, 3])      # only they are pinged
 
         # No chief for Invaders' ticket: the staff is told only an admin can validate
@@ -704,7 +704,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await remind_waitlist(self.bot), 1)
         thread.edit.assert_awaited_with(archived=False)                 # archived after 7 days: reopened
         text = thread.send.await_args.args[0]
-        self.assertTrue(text.startswith("⏰ <@50> est en liste d'attente depuis **8 jour(s)**. <@&20>"))
+        self.assertTrue(text.startswith("<@50> est en liste d'attente depuis **8 jour(s)**. <@&20>"))
         self.assertIn("admins relancés", logs.send.await_args.args[0])
 
         self.assertEqual(await remind_waitlist(self.bot), 0)           # just reminded: not again before 7 days
@@ -820,7 +820,7 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         await Recruitment.transferer.callback(self.cog, interaction, self.player, "200")
         self.assertEqual({r.id for r in self.player.roles}, {13, 200})
         self.assertIn("passe de **Kanterbury** à **Invaders**", interaction.response.send_message.await_args.args[0])
-        self.assertIn("🛠️ <@1> transfère <@50> : **Kanterbury** → **Invaders**.", logs.send.await_args.args[0])
+        self.assertIn("<@1> transfère <@50> : **Kanterbury** → **Invaders**.", logs.send.await_args.args[0])
         self.assertEqual((await self.db.fetchone("SELECT status FROM recruit_tickets WHERE id = ?", (tid,)))["status"],
                          "accepted")
         with self.assertRaises(GameError):                                       # already there

@@ -62,7 +62,7 @@ def missing_permissions(channel, member, names: tuple[str, ...]) -> list[str]:
 
 
 def format_record(record: logging.LogRecord) -> str:
-    head = "💥 **Erreur**" if record.levelno >= logging.ERROR else "⚠️ **Avertissement**"
+    head = "❌ **Erreur**" if record.levelno >= logging.ERROR else "⚠️ **Avertissement**"
     text = f"{head} · `{record.name}`\n{record.getMessage()[:500]}"
     if record.exc_info and record.exc_info[1] is not None:
         text += f"\n**Cause :** {describe_error(record.exc_info[1])}"

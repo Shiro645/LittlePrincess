@@ -2,7 +2,7 @@
 
 `/config` opens the guided configuration panel (bot/ui/config_panel.py) as an
 ephemeral message. `/config_importer` replaces the whole config.json with an
-uploaded file; the panel's home screen can export it.
+uploaded file.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ class Settings(commands.Cog):
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
     @app_commands.command(name="config_importer", description="STAFF : remplacer la configuration par un fichier config.json")
-    @app_commands.describe(fichier="Un fichier config.json (par exemple exporté depuis /config)")
+    @app_commands.describe(fichier="Un fichier config.json (par exemple une sauvegarde de data/backups)")
     @app_commands.guild_only()
     @staff_only()
     async def config_importer(self, interaction: discord.Interaction, fichier: discord.Attachment) -> None:

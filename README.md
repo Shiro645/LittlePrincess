@@ -29,18 +29,18 @@ The bot talks to players in **French**; the code and this documentation are in E
 
 | | |
 |---|---|
-| 🎰 **Gacha** | Standard banner, featured hero of the day, weapon banner featuring that hero's exclusive weapon. Official GT rates; a 3★ (or 5★ weapon) is guaranteed after 80 summons. |
-| 🦸 **Collection** | A duplicate gives +1★ (up to 5★, then converted into a few gems and gold). Levels are bought with gold, the level cap depends on stars. Generic weapons per type + 5★ exclusive weapons. |
-| 👥 **Team** | 4 heroes; the first one is the leader (their party buff is boosted). |
-| 📅 **Daily** | `/daily` with a 7-day streak, 3 daily and 3 weekly missions. |
-| 📈 **Progression** | XP per message (anti-spam), per reaction and from mini-games. Gems and gold on level-up, automatic roles, titles, announcements. |
-| 🧩 **Wordle** | Loldle style: one hero of the day for everyone, a square per attribute, a summary of what you learned, private answers. |
-| ⚔️ **Colosseum** | Live duel against a member, automatically simulated fight, gem bets. |
-| 👹 **Boss** | Every Saturday at 18:00: live turn-based raid (buttons), then a solo catch-up until Sunday night. HP adapts to the guild's strength. |
-| 🎯 **Dummy** | Test the damage of your team or of one hero, per-skill breakdown, leaderboard. |
-| ⚙️ **Configuration** | Every game value lives in one `config.json`, edited from a guided `/config` panel (sections, categories, settings with limits and defaults). |
-| 🏰 **Alliance** | Recruitment: welcome button, request form, private tickets, orientation to a guild, validation with automatic roles. |
-| 🛒 **Misc** | Shop, capped gifts, achievements, titles, dedicated channels, `/bot update` with a changelog announcement. |
+| **Gacha** | Standard banner, featured hero of the day, weapon banner featuring that hero's exclusive weapon. Official GT rates; a 3★ (or 5★ weapon) is guaranteed after 80 summons. |
+| **Collection** | Hero copies evolve the hero automatically: 1 copy for 1→2★, 2 for 2→3★, 3 for 3→4★, 5 for 4→5★ (`/config` → Niveaux & étoiles). A weapon copy gives +1★. Beyond 5★, copies are converted into a few gems and gold. Stars keep the colour of the hero's base rarity (red 1★, blue 2★, gold 3★, pink collab). Levels are bought with gold, the level cap depends on stars. Generic weapons per type + 5★ exclusive weapons. |
+| **Team** | 4 heroes; the first one is the leader (their party buff is boosted). |
+| **Daily** | `/daily` with a 7-day streak, 3 daily and 3 weekly missions. |
+| **Progression** | XP per message (anti-spam), per reaction and from mini-games. Gems and gold on level-up, automatic roles, titles, announcements. |
+| **Wordle** | Loldle style: one hero of the day for everyone, a square per attribute, a summary of what you learned, private answers. |
+| **Colosseum** | Live duel against a member, automatically simulated fight, gem bets. |
+| **Boss** | Every Saturday at 18:00: live turn-based raid (buttons), then a solo catch-up until Sunday night. HP adapts to the guild's strength. |
+| **Dummy** | Test the damage of your team or of one hero, per-skill breakdown, leaderboard. |
+| **Configuration** | Every game value lives in one `config.json`, edited from a guided `/config` panel (sections, categories, settings with limits and defaults). |
+| **Alliance** | Recruitment: welcome button, request form, private tickets, orientation to a guild, validation with automatic roles. |
+| **Misc** | Shop, capped gifts, achievements, titles, dedicated channels, `/bot update` with a changelog announcement. |
 
 ---
 
@@ -144,15 +144,15 @@ shop, achievements, channels, roles… It is created on first start and edited *
 (staff only), a guided panel modelled on the Blocky bot's:
 
 1. `/config` opens an **ephemeral** message (only the caller sees it): **section → category → setting**.
-   Categories show how many settings they hold and how many were changed (✏️).
+   Categories show how many settings they hold and how many were changed; a changed setting is marked « modifié ».
 2. A setting's card shows what it does, **Maintenant / Par défaut / Autorisé** (min–max), and the control that fits:
-   - 🔘 toggle for yes/no settings, a menu for choices (days, modes, weapon types…);
-   - #️⃣ 👥 Discord channel and role pickers (no IDs to copy);
-   - ✏️ a form for numbers, texts and lists, checked against the limits;
+   - toggle for yes/no settings, a menu for choices (days, modes, weapon types…);
+   - Discord channel and role pickers (no IDs to copy);
+   - a form for numbers, texts and lists, checked against the limits;
    - editors for tables (shop items, missions, achievements, bosses: edit / delete / add a line as JSON) and
      for titles per level;
    - **Par défaut** puts the default value back.
-3. The home screen can **export** `config.json` and **reload** it after a manual edit. `/config_importer`
+3. The home screen can **reload** `config.json` after a manual edit. `/config_importer`
    uploads a whole file.
 
 Every change is **validated** (limits, rates summing to 100 %, valid timezone, complete bosses, unique ids…), then
@@ -225,7 +225,7 @@ Slash commands are in French (they are what players type).
 
 ## Alliance recruitment
 
-1. `/config` → 🏰 **Alliance**: pick the channels (« Demandes », tickets, « Guildes » forum, guild category) and the roles
+1. `/config` → **Alliance**: pick the channels (« Demandes », tickets, « Guildes » forum, guild category) and the roles
    (Pending, Recruit, Member, recruitment admins, guild leaders and officers).
 2. **Guild forum = the list of guilds**: one post per guild. The post title is the exact in-game guild name, the
    post text its presentation, the post tags its style (tryhard, académique, chill…). Every guild has 30 places.
@@ -258,7 +258,7 @@ Slash commands are in French (they are what players type).
    - **Envoyer vers : [guilde]** — DM with the exact guild name (the menu shows members / places per guild). The
      leaders and officers of that guild (guild role + a leader or officer role) are added to the ticket and pinged,
      so they can validate;
-   - **Liste d'attente** — DM explaining the wait. Every N days (`/config` → 🏰 Alliance → « Relance de la liste
+   - **Liste d'attente** — DM explaining the wait. Every N days (`/config` → Alliance → « Relance de la liste
      d'attente », 7 by default, 0 = never), the bot reminds the admins in the ticket that the player is still waiting;
    - **Refuser** — DM, *Pending* removed, ticket closed;
    - **Valider** (admins, or a leader/officer who has that guild's role) — *Pending* and *Recruit* removed,
@@ -270,7 +270,7 @@ Slash commands are in French (they are what players type).
    arrivée** (one of the guild joined) are both needed — or a single click from a recruitment admin. Then the bot
    swaps the guild roles and sends the « transfert validé » DM. **Refuser** (chiefs of either guild, admins) sends
    the « transfert refusé » DM. The staff can also move a member at once: `/recrutement transferer membre guilde`.
-7. DM texts are editable in `/config` → ✉️ Recrutement : messages (`{guild}` = guild name). Buttons keep working
+7. DM texts are editable in `/config` → Recrutement : messages (`{guild}` = guild name). Buttons keep working
    after a restart.
 
 ## Game rules
@@ -284,7 +284,7 @@ Slash commands are in French (they are what players type).
   advantage ×1.3 (Fire > Earth > Water > Fire, Light ⇄ Dark). Tanks draw aggro, supports heal, party buffs apply
   (the leader's ×1.5).
 - **Boss**: each participant adds HP to the boss based on their team's strength (`adaptive` mode); the boss deals
-  damage as a % of heroes' HP. Actions per turn: ⚔️ Attack, ✨ Skill (the leader's), 🛡️ Guard (−50 % damage). Rewards:
+  damage as a % of heroes' HP. Actions per turn: Attack, Skill (the leader's), Guard (−50 % damage). Rewards:
   participation + damage rank bonus + kill bonus, handed out on Sunday night.
 
 ## Backups
@@ -296,7 +296,7 @@ NAS backup task). `config/` holds the configuration.
 
 | Problem | Fix |
 |---|---|
-| « 💥 Une erreur inattendue est survenue » | Pick the « Logs » channel in `/config` → Salons: the error and its cause are posted there. The console has it too. |
+| « Une erreur inattendue est survenue » | Pick the « Logs » channel in `/config` → Salons: the error and its cause are posted there. The console has it too. |
 | `PrivilegedIntentsRequired` in the logs | Enable **Server Members Intent** and click **Save Changes** (step 1.3). |
 | "restarting without Message Content Intent" in the logs | Enable **Message Content Intent** (step 1.3) and restart the bot, so it can read the guild forum posts. |
 | `invalid literal for int()` | `GUILD_ID` was not replaced with the server ID. |

@@ -33,7 +33,7 @@ class MigrationTest(unittest.TestCase):
 
         row, version = asyncio.run(run())
         self.assertEqual((row["user_id"], row["waiting_since"], row["reminded_at"]), (1, None, None))
-        self.assertEqual(version, 4)
+        self.assertEqual(version, 5)
         self.assertEqual((row["kind"], row["from_role"]), ("join", None))  # old tickets are recruitments
 
     def test_guild_channel_column_added(self):
@@ -56,6 +56,28 @@ class MigrationTest(unittest.TestCase):
 
         row = asyncio.run(run())
         self.assertEqual((row["name"], row["channel_id"]), ("Kanterbury", None))
+
+    def test_hero_copies_column_added(self):
+        path = Path(tempfile.mkdtemp()) / "v4.db"
+        conn = sqlite3.connect(path)
+        conn.executescript("""
+            CREATE TABLE heroes (user_id INTEGER NOT NULL, hero_key TEXT NOT NULL, stars INTEGER NOT NULL,
+                level INTEGER NOT NULL DEFAULT 1, weapon_key TEXT, obtained_at TEXT NOT NULL DEFAULT (datetime('now')),
+                PRIMARY KEY (user_id, hero_key));
+            INSERT INTO heroes (user_id, hero_key, stars) VALUES (1, '119', 4);
+            PRAGMA user_version = 4;
+        """)
+        conn.close()
+
+        async def run():
+            db = Database(path)
+            await db.connect()
+            row = await db.fetchone("SELECT * FROM heroes")
+            await db.close()
+            return row
+
+        row = asyncio.run(run())
+        self.assertEqual((row["stars"], row["copies"]), (4, 0))         # owned heroes keep their stars
 
     def test_new_database(self):
         async def run():
