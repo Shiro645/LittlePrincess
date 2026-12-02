@@ -205,6 +205,18 @@ class Collection:
         conn.execute("UPDATE heroes SET stars = stars + 1 WHERE user_id = ? AND hero_key = ?", (user_id, hero_key))
         return row["stars"] + 1
 
+    async def raise_to_base_stars(self) -> int:
+        """Heroes owned below their base rarity (e.g. collab heroes once read as 1★) get their base stars back."""
+        fixed = 0
+        for rarity in (2, 3):
+            keys = [h.key for h in self.data.heroes_by_rarity(rarity)]
+            for start in range(0, len(keys), 500):
+                chunk = keys[start:start + 500]
+                marks = ",".join("?" * len(chunk))
+                fixed += await self.app.db.execute(
+                    f"UPDATE heroes SET stars = ? WHERE stars < ? AND hero_key IN ({marks})", (rarity, rarity, *chunk))
+        return fixed
+
     # -- seed hero migration ------------------------------------------------
 
     async def migrate_seed_heroes(self) -> int:

@@ -36,6 +36,7 @@ SECTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
     "progress": ("⭐ Progression", ("leveling", "titles", "achievements", "heroes", "weapons", "weapon_names")),
     "combat": ("⚔️ Combat", ("combat", "elements", "colosseum", "dummy")),
     "games": ("🎉 Jeux & événements", ("boss", "boss_rewards", "boss_roster", "wordle")),
+    "alliance": ("🏰 Alliance", ("recruitment", "recruitment_guilds", "recruitment_messages")),
 }
 
 CATEGORIES = {
@@ -66,6 +67,9 @@ CATEGORIES = {
     "boss_rewards": "🎁 Boss : récompenses",
     "boss_roster": "🐉 Boss : liste",
     "wordle": "🧩 Wordle",
+    "recruitment": "📨 Recrutement : salons & rôles",
+    "recruitment_guilds": "🏰 Guildes de l'alliance",
+    "recruitment_messages": "✉️ Recrutement : messages",
 }
 
 SECTION_OF = {category: section for section, (_, categories) in SECTIONS.items() for category in categories}
@@ -80,7 +84,7 @@ WEAPON_FR = {"sword_1h": "Épée à une main", "sword_2h": "Épée à deux mains
 ROLE_FR = {"warrior": "Guerrier", "tank": "Tank", "ranged": "Distance", "support": "Soutien"}
 
 # Kinds typed in a text box. The others use pickers, buttons or editors.
-TYPED = ("int", "float", "percent", "text", "timezone", "color")
+TYPED = ("int", "float", "percent", "text", "longtext", "timezone", "color")
 
 
 @dataclass(frozen=True)
@@ -88,7 +92,7 @@ class Field:
     key: str            # dotted path in config.json ("gacha.pity_hero", "daily.rewards.0.gems")
     category: str
     label: str          # 45 characters at most (Discord modal titles)
-    kind: str           # channel | channels | role | roles | int | float | percent | text | timezone | color
+    kind: str           # channel | channels | role | roles | int | float | percent | text | longtext | timezone | color
                         # | bool | choice | list | map | table
     min: Optional[float] = 0
     max: Optional[float] = None
@@ -344,6 +348,40 @@ FIELDS: list[Field] = [
     _f("wordle.max_attempts", "wordle", "Essais par jour", min=1, max=20),
     _f("wordle.hint_after", "wordle", "Indice après … essais ratés", min=0, max=20),
     *_rewards_list("wordle.rewards", "wordle", "Trouvé en {n} essai(s)", 8),
+
+    # -- Alliance -------------------------------------------------------------------
+    _f("recruitment.enabled", "recruitment", "Recrutement activé", "bool",
+       "Non = les boutons de bienvenue et de demande ne répondent plus.", min=None),
+    _f("recruitment.channels.welcome", "recruitment", "Salon de bienvenue", "channel",
+       "Le bouton « Je veux rejoindre une guilde » y est posté (`/recrutement installer`).", min=None),
+    _f("recruitment.channels.request", "recruitment", "Salon des demandes", "channel",
+       "Le bouton « Demander à rejoindre » (formulaire) y est posté.", min=None),
+    _f("recruitment.channels.tickets", "recruitment", "Salon des tickets", "channel",
+       "Chaque demande y ouvre un fil privé pour le staff. Le bot doit pouvoir y créer des fils privés.", min=None),
+    _f("recruitment.roles.pending", "recruitment", "Rôle « En attente »", "role",
+       "Donné au clic sur « Je veux rejoindre une guilde », retiré à la validation ou au refus.", min=None),
+    _f("recruitment.roles.recruit", "recruitment", "Rôle « Recrue »", "role",
+       "Retiré quand le joueur est validé dans une guilde.", min=None),
+    _f("recruitment.roles.member", "recruitment", "Rôle « Membre »", "role",
+       "Donné quand le joueur est validé dans une guilde.", min=None),
+    _f("recruitment.roles.admins", "recruitment", "Admins du recrutement", "roles",
+       "Mentionnés dans chaque ticket ; peuvent orienter, mettre en liste d'attente, refuser et valider.", min=None),
+    _f("recruitment.roles.leaders", "recruitment", "Rôles de chef de guilde", "roles",
+       "Un chef peut valider les joueurs envoyés dans SA guilde (il doit avoir le rôle de la guilde).", min=None),
+    _f("recruitment.roles.officers", "recruitment", "Rôles d'officier", "roles",
+       "Comme les chefs : valident les joueurs envoyés dans leur guilde.", min=None),
+
+    _f("recruitment.messages.welcome_panel", "recruitment_messages", "Texte du message de bienvenue", "longtext",
+       "Affiché au-dessus du bouton « Je veux rejoindre une guilde ».", min=None),
+    _f("recruitment.messages.request_panel", "recruitment_messages", "Texte du message de demande", "longtext",
+       "Affiché au-dessus du bouton « Demander à rejoindre ».", min=None),
+    _f("recruitment.messages.oriented", "recruitment_messages", "MP : orientation", "longtext",
+       "Envoyé quand un admin oriente le joueur. {guild} = nom exact de la guilde.", min=None),
+    _f("recruitment.messages.waitlist", "recruitment_messages", "MP : liste d'attente", "longtext", min=None),
+    _f("recruitment.messages.refused", "recruitment_messages", "MP : refus", "longtext", min=None),
+    _f("recruitment.messages.accepted", "recruitment_messages", "MP : bienvenue dans la guilde", "longtext",
+       "Envoyé à la validation. {guild} = nom de la guilde.", min=None),
+
 ]
 
 FIELDS_BY_KEY = {f.key: f for f in FIELDS}
@@ -403,6 +441,8 @@ def display(field: Field, value: Any) -> str:
         return f"{len(value)} entrée(s)"
     if field.kind == "table":
         return f"{len(value)} ligne(s)"
+    if field.kind == "longtext":
+        return (value[:300] + "…" if len(value) > 300 else value) if value else "*vide*"
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return f"{value:,}".replace(",", " ")
     return f"`{value}`" if value not in ("", None) else "*vide*"
@@ -464,6 +504,12 @@ def parse(field: Field, text: str) -> Any:
         if not text:
             raise ConfigError("Le texte ne peut pas être vide.")
         return text[:200]
+    if field.kind == "longtext":
+        if not text:
+            raise ConfigError("Le texte ne peut pas être vide.")
+        if len(text) > 1500:
+            raise ConfigError("1 500 caractères maximum.")
+        return text
     if field.kind == "list":
         items = [line.strip() for line in text.splitlines() if line.strip()]
         if len(items) > field.max_items:
@@ -507,9 +553,28 @@ def set_field(cfg: dict, field: Field, value: Any) -> dict:
     return cfg
 
 
+def guild_list(cfg: dict) -> list[dict]:
+    """Alliance guilds: [{"name", "role", "capacity"}]."""
+    guilds = (cfg.get("recruitment") or {}).get("guilds") or []
+    return [g for g in guilds if isinstance(g, dict)]
+
+
+def set_guild(cfg: dict, role_id: int, name: str, capacity: int) -> dict:
+    """Add a guild, or update the one using this role."""
+    guilds = [g for g in guild_list(cfg) if g.get("role") != role_id]
+    guilds.append({"name": name, "role": role_id, "capacity": capacity})
+    cfg.setdefault("recruitment", {})["guilds"] = sorted(guilds, key=lambda g: g["name"].lower())
+    return cfg
+
+
+def remove_guild(cfg: dict, role_id: int) -> dict:
+    cfg.setdefault("recruitment", {})["guilds"] = [g for g in guild_list(cfg) if g.get("role") != role_id]
+    return cfg
+
+
 def covered_paths() -> set[str]:
-    """Every config.json path handled by the editor (fields and hidden keys)."""
-    return {f.key for f in FIELDS} | set(HIDDEN)
+    """Every config.json path handled by the editor (fields, hidden keys, guilds screen)."""
+    return {f.key for f in FIELDS} | set(HIDDEN) | {"recruitment.guilds"}
 
 
 def is_covered(path: str) -> bool:

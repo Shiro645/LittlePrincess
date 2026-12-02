@@ -16,8 +16,10 @@ from discord.ext import commands, tasks
 from .. import updates
 from ..services.collection import GameError
 from ..services.players import CURRENCIES, LABELS, credit_sync, debit_sync, ensure_sync, format_rewards
+from ..game import stats
+from ..services.leveling import add_xp_sync
 from ..ui import format as ui
-from ._common import bot_of, hero_autocomplete, resolve_hero, staff_only
+from ._common import bot_of, hero_autocomplete, resolve_hero, resolve_weapon, staff_only, weapon_autocomplete
 
 log = logging.getLogger(__name__)
 
@@ -49,10 +51,16 @@ class Admin(commands.Cog):
                 + "\n• ".join(self.bot.config_problems[:10])[:1800]
                 + "\nCorrige le fichier puis `/bot recharger`, ou importe une config valide avec `/config_importer`.")
         await self.announce_new_version()
+        await self.fix_base_stars()
         if self.bot.data.needs_sync() and os.getenv("GTALES_API_TOKEN"):
             asyncio.create_task(self.sync_heroes(notify=True))
         elif self.bot.data.source != "api":
             log.warning("GTALES_API_TOKEN not set: using the seed heroes (approximate stats)")
+
+    async def fix_base_stars(self) -> None:
+        fixed = await self.bot.collection.raise_to_base_stars()
+        if fixed:
+            log.info("%d owned heroes raised to their base stars", fixed)
 
     async def announce_new_version(self) -> None:
         bot = self.bot
@@ -84,6 +92,7 @@ class Admin(commands.Cog):
         try:
             count = await self.bot.data.sync_from_api(os.getenv("GTALES_API_TOKEN", "").strip(), self.bot.user_agent)
             moved = await self.bot.collection.migrate_seed_heroes()
+            await self.fix_base_stars()
             message = f"✅ {count} héros synchronisés depuis gtales.top" + (f" ({moved} héros de démarrage convertis)" if moved else "")
             log.info(message)
             if notify:
@@ -208,17 +217,26 @@ class Admin(commands.Cog):
 
     # -- /admin ----------------------------------------------------------------
 
-    @admin.command(name="donner", description="Donner des ressources à un membre")
+    async def log_action(self, interaction: discord.Interaction, text: str) -> None:
+        """Reply in the channel and keep a trace in the staff channel."""
+        await interaction.response.send_message(text, allowed_mentions=discord.AllowedMentions.none())
+        if self.bot.channel("admin") and interaction.channel_id != self.bot.channel("admin").id:
+            await self.bot.safe_send(self.bot.channel("admin"), f"🛠️ {interaction.user.mention} : {text}",
+                                     allowed_mentions=discord.AllowedMentions.none())
+
+    @admin.command(name="donner", description="Donner des gemmes, de l'or ou des tickets à un membre")
+    @app_commands.describe(membre="Le membre", ressource="Gemmes, or, tickets héros ou tickets arme", montant="Quantité")
     @app_commands.choices(ressource=CURRENCY_CHOICES)
     @staff_only()
     async def donner(self, interaction: discord.Interaction, membre: discord.Member,
                      ressource: app_commands.Choice[str], montant: app_commands.Range[int, 1, 100_000_000]) -> None:
         bot = bot_of(interaction)
         await bot.players.credit(membre.id, {ressource.value: montant})
-        await interaction.response.send_message(f"✅ {membre.mention} reçoit {format_rewards({ressource.value: montant})}.",
-                                                allowed_mentions=discord.AllowedMentions.none())
+        await self.log_action(interaction, f"✅ {membre.mention} reçoit {format_rewards({ressource.value: montant})}.")
 
-    @admin.command(name="retirer", description="Retirer des ressources à un membre")
+    @admin.command(name="retirer", description="Retirer des gemmes, de l'or ou des tickets à un membre")
+    @app_commands.describe(membre="Le membre", ressource="Gemmes, or, tickets héros ou tickets arme",
+                           montant="Quantité (plafonnée à ce qu'il possède)")
     @app_commands.choices(ressource=CURRENCY_CHOICES)
     @staff_only()
     async def retirer(self, interaction: discord.Interaction, membre: discord.Member,
@@ -233,27 +251,114 @@ class Admin(commands.Cog):
             return amount
 
         amount = await bot.db.transaction(_tx)
-        await interaction.response.send_message(f"✅ Retiré {format_rewards({ressource.value: amount})} à {membre.mention}.",
-                                                allowed_mentions=discord.AllowedMentions.none())
+        await self.log_action(interaction, f"✅ Retiré {format_rewards({ressource.value: amount})} à {membre.mention}.")
 
-    @admin.command(name="heros", description="Donner un héros à un membre (ou fixer ses étoiles)")
+    @admin.command(name="heros", description="Donner un héros à un membre, ou changer ses étoiles et son niveau")
+    @app_commands.describe(membre="Le membre", heros="Le héros", etoiles="Étoiles (vide = rareté de base ou inchangé)",
+                           niveau="Niveau (vide = inchangé ; plafonné selon les étoiles)")
     @app_commands.autocomplete(heros=hero_autocomplete)
     @staff_only()
     async def heros(self, interaction: discord.Interaction, membre: discord.Member, heros: str,
-                    etoiles: app_commands.Range[int, 1, 5] = 0) -> None:
+                    etoiles: Optional[app_commands.Range[int, 1, 5]] = None,
+                    niveau: Optional[app_commands.Range[int, 1, 100]] = None) -> None:
         bot = bot_of(interaction)
+        cfg = bot.cfg
         hero = resolve_hero(bot, heros)
-        stars = etoiles or hero.rarity
 
         def _tx(conn):
-            ensure_sync(conn, bot.cfg, membre.id)
-            conn.execute("INSERT INTO heroes (user_id, hero_key, stars) VALUES (?, ?, ?) "
-                         "ON CONFLICT(user_id, hero_key) DO UPDATE SET stars = excluded.stars",
-                         (membre.id, hero.key, stars))
+            ensure_sync(conn, cfg, membre.id)
+            row = conn.execute("SELECT stars, level FROM heroes WHERE user_id = ? AND hero_key = ?",
+                               (membre.id, hero.key)).fetchone()
+            new_stars = etoiles or (row["stars"] if row else hero.rarity)
+            new_level = min(niveau or (row["level"] if row else 1), stats.max_level(cfg, new_stars))
+            conn.execute("INSERT INTO heroes (user_id, hero_key, stars, level) VALUES (?, ?, ?, ?) "
+                         "ON CONFLICT(user_id, hero_key) DO UPDATE SET stars = excluded.stars, level = excluded.level",
+                         (membre.id, hero.key, new_stars, new_level))
+            return row is None, new_stars, new_level
+
+        new, star_count, level = await bot.db.transaction(_tx)
+        verb = "reçoit" if new else "a maintenant"
+        await self.log_action(interaction, f"✅ {membre.mention} {verb} **{hero.name}** {ui.stars(star_count)} niv. {level}.")
+
+    @admin.command(name="heros-retirer", description="Retirer un héros à un membre")
+    @app_commands.describe(membre="Le membre", heros="Le héros à retirer")
+    @app_commands.autocomplete(heros=hero_autocomplete)
+    @staff_only()
+    async def heros_retirer(self, interaction: discord.Interaction, membre: discord.Member, heros: str) -> None:
+        bot = bot_of(interaction)
+        hero = resolve_hero(bot, heros)
+
+        def _tx(conn):
+            deleted = conn.execute("DELETE FROM heroes WHERE user_id = ? AND hero_key = ?",
+                                   (membre.id, hero.key)).rowcount
+            if not deleted:
+                raise GameError(f"{membre.display_name} ne possède pas {hero.name}.")
+            # Remove it from the team and close the gap
+            keys = [r["hero_key"] for r in conn.execute(
+                "SELECT hero_key FROM team WHERE user_id = ? ORDER BY slot", (membre.id,)) if r["hero_key"] != hero.key]
+            conn.execute("DELETE FROM team WHERE user_id = ?", (membre.id,))
+            conn.executemany("INSERT INTO team (user_id, slot, hero_key) VALUES (?, ?, ?)",
+                             [(membre.id, i, k) for i, k in enumerate(keys)])
 
         await bot.db.transaction(_tx)
-        await interaction.response.send_message(f"✅ {membre.mention} possède **{hero.name}** {ui.stars(stars)}.",
-                                                allowed_mentions=discord.AllowedMentions.none())
+        await self.log_action(interaction, f"🗑️ **{hero.name}** retiré à {membre.mention} (et de son équipe).")
+
+    @admin.command(name="arme", description="Donner une arme à un membre, ou changer ses étoiles et son niveau")
+    @app_commands.describe(membre="Le membre", arme="L'arme", etoiles="Étoiles (vide = rareté de base ou inchangé)",
+                           niveau="Niveau (vide = inchangé ; plafonné selon les étoiles)")
+    @app_commands.autocomplete(arme=weapon_autocomplete)
+    @staff_only()
+    async def arme(self, interaction: discord.Interaction, membre: discord.Member, arme: str,
+                   etoiles: Optional[app_commands.Range[int, 1, 5]] = None,
+                   niveau: Optional[app_commands.Range[int, 1, 100]] = None) -> None:
+        bot = bot_of(interaction)
+        cfg = bot.cfg
+        weapon = resolve_weapon(bot, arme)
+
+        def _tx(conn):
+            ensure_sync(conn, cfg, membre.id)
+            row = conn.execute("SELECT stars, level FROM weapons WHERE user_id = ? AND weapon_key = ?",
+                               (membre.id, weapon.key)).fetchone()
+            new_stars = etoiles or (row["stars"] if row else weapon.rarity)
+            new_level = min(niveau or (row["level"] if row else 1), stats.max_level(cfg, new_stars))
+            conn.execute("INSERT INTO weapons (user_id, weapon_key, stars, level) VALUES (?, ?, ?, ?) "
+                         "ON CONFLICT(user_id, weapon_key) DO UPDATE SET stars = excluded.stars, level = excluded.level",
+                         (membre.id, weapon.key, new_stars, new_level))
+            return row is None, new_stars, new_level
+
+        new, star_count, level = await bot.db.transaction(_tx)
+        verb = "reçoit" if new else "a maintenant"
+        await self.log_action(interaction, f"✅ {membre.mention} {verb} 🗡️ **{weapon.name}** {ui.stars(star_count)} niv. {level}.")
+
+    @admin.command(name="arme-retirer", description="Retirer une arme à un membre")
+    @app_commands.describe(membre="Le membre", arme="L'arme à retirer")
+    @app_commands.autocomplete(arme=weapon_autocomplete)
+    @staff_only()
+    async def arme_retirer(self, interaction: discord.Interaction, membre: discord.Member, arme: str) -> None:
+        bot = bot_of(interaction)
+        weapon = resolve_weapon(bot, arme)
+
+        def _tx(conn):
+            deleted = conn.execute("DELETE FROM weapons WHERE user_id = ? AND weapon_key = ?",
+                                   (membre.id, weapon.key)).rowcount
+            if not deleted:
+                raise GameError(f"{membre.display_name} ne possède pas {weapon.name}.")
+            conn.execute("UPDATE heroes SET weapon_key = NULL WHERE user_id = ? AND weapon_key = ?",
+                         (membre.id, weapon.key))
+
+        await bot.db.transaction(_tx)
+        await self.log_action(interaction, f"🗑️ 🗡️ **{weapon.name}** retirée à {membre.mention} (déséquipée si besoin).")
+
+    @admin.command(name="xp", description="Donner de l'XP de compte à un membre")
+    @app_commands.describe(membre="Le membre", montant="XP à donner (les montées de niveau sont annoncées)")
+    @staff_only()
+    async def xp(self, interaction: discord.Interaction, membre: discord.Member,
+                 montant: app_commands.Range[int, 1, 10_000_000]) -> None:
+        bot = bot_of(interaction)
+        result = await bot.db.transaction(lambda conn: add_xp_sync(conn, bot.cfg, membre.id, montant))
+        await self.log_action(interaction, f"✅ {membre.mention} reçoit **{montant:,} XP**".replace(",", " ")
+                              + (f" et passe niveau **{result.new_level}**." if result.leveled_up else "."))
+        await bot.handle_xp_result(membre, result, interaction.channel)
 
     @admin.command(name="reset", description="Effacer toutes les données d'un membre")
     @staff_only()

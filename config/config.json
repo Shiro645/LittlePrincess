@@ -325,6 +325,31 @@
     {"id": "streak_30", "name": "Inarrêtable", "description": "Récupérer le /daily 30 jours de suite", "stat": "best_streak", "target": 30, "reward": {"gems": 1500}, "title": "Inarrêtable"},
     {"id": "gift_1", "name": "Généreux", "description": "Faire un don à un membre", "stat": "gifts_sent", "target": 1, "reward": {"gold": 2000}}
   ],
+  "recruitment": {
+    "enabled": true,
+    "channels": {
+      "welcome": 0,
+      "request": 0,
+      "tickets": 0
+    },
+    "roles": {
+      "pending": 0,
+      "recruit": 0,
+      "member": 0,
+      "admins": [],
+      "leaders": [],
+      "officers": []
+    },
+    "guilds": [],
+    "messages": {
+      "welcome_panel": "Bienvenue dans l'alliance ! Tu veux rejoindre une de nos guildes ? Clique sur le bouton ci-dessous.",
+      "request_panel": "Remplis ta demande avec le bouton ci-dessous : pseudo en jeu, niveau, puissance, disponibilités et guilde souhaitée. Un admin l'étudiera et te répondra en MP.",
+      "oriented": "Bonne nouvelle ! Ta demande a été étudiée : tu es orienté vers la guilde **{guild}**.\nCherche-la en jeu avec ce nom exact et envoie ta demande d'adhésion. Un chef ou un officier la validera.",
+      "waitlist": "Merci pour ta demande ! Toutes nos guildes sont pleines pour le moment : tu es sur liste d'attente. On te prévient dès qu'une place se libère.",
+      "refused": "Merci pour ta demande. Malheureusement, nous ne pouvons pas l'accepter pour le moment.",
+      "accepted": "Bienvenue dans la guilde **{guild}** ! Tu as maintenant accès aux salons de l'alliance. Bon jeu !"
+    }
+  },
   "update": {
     "repository": "Shiro645/LittlePrincess",
     "branch": "main",

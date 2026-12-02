@@ -39,10 +39,11 @@ EXTENSIONS = (
     "bot.cogs.achievements",
     "bot.cogs.admin",
     "bot.cogs.settings",
+    "bot.cogs.recruitment",
 )
 
 # Command groups the staff can use in any channel
-STAFF_GROUPS = {"admin", "bot", "config", "config_importer"}
+STAFF_GROUPS = {"admin", "bot", "config", "config_importer", "recrutement"}
 
 
 def is_staff(cfg, member: discord.abc.User) -> bool:

@@ -4,6 +4,13 @@
 written in French for the players. To release: bump __version__ in bot/__init__.py and add a
 section at the top of this file. -->
 
+## [1.5.0] - Recrutement de l'alliance
+- 🏰 **Recrutement** : bouton « Je veux rejoindre une guilde » dans le salon de bienvenue, puis formulaire de demande (pseudo en jeu, niveau, puissance, disponibilités, guilde souhaitée)
+- 📨 Chaque demande ouvre un **ticket privé** pour les admins avec la fiche du joueur et ses rôles
+- ➡️ Dans le ticket : **Envoyer vers une guilde** (MP avec le nom exact), **Liste d'attente**, **Refuser**, puis **Valider** (admins, ou chef / officier de la guilde) qui donne automatiquement les bons rôles et envoie un MP de bienvenue
+- 🛠️ Nouvelles commandes staff : `/admin heros` (étoiles et niveau), `/admin heros-retirer`, `/admin arme`, `/admin arme-retirer`, `/admin xp` ; chaque action est notée dans le salon staff
+- 🐛 Les héros collab (Milim…) et Ascent sont bien des **3★** (ils sortaient en 1★) ; ceux déjà obtenus sont remontés à 3★
+
 ## [1.4.0] - Plus lisible, plus fidèle au jeu
 - 🌟 **Vedette du jour** : le héros vedette change maintenant chaque jour, et la bannière d'armes met en vedette **son arme exclusive** (affichées dans `/bannieres`)
 - 🎨 **Icônes du jeu** : éléments, rôles et étoiles de rareté utilisent les vraies icônes de Guardian Tales

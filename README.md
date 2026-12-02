@@ -39,6 +39,7 @@ The bot talks to players in **French**; the code and this documentation are in E
 | 👹 **Boss** | Every Saturday at 18:00: live turn-based raid (buttons), then a solo catch-up until Sunday night. HP adapts to the guild's strength. |
 | 🎯 **Dummy** | Test the damage of your team or of one hero, per-skill breakdown, leaderboard. |
 | ⚙️ **Configuration** | Every game value lives in one `config.json`, edited from a guided `/config` panel (sections, categories, settings with limits and defaults). |
+| 🏰 **Alliance** | Recruitment: welcome button, request form, private tickets, orientation to a guild, validation with automatic roles. |
 | 🛒 **Misc** | Shop, capped gifts, achievements, titles, dedicated channels, `/bot update` with a changelog announcement. |
 
 ---
@@ -54,13 +55,15 @@ The bot talks to players in **French**; the code and this documentation are in E
 4. Invite the bot with this link (replace `APPLICATION_ID` with the ID shown in **General Information**):
 
    ```
-   https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&permissions=309237763072&integration_type=0&scope=bot+applications.commands
+   https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&permissions=395405544448&integration_type=0&scope=bot+applications.commands
    ```
 
    It grants: View Channels, Send Messages, Embed Links, Attach Files, Read Message History, Create Public Threads,
-   Send Messages in Threads.
+   Send Messages in Threads, Create Private Threads, Manage Threads and Manage Roles (alliance recruitment).
+   The bot's role must be **above** the roles it gives (Pending, Recruit, Member, guild roles):
+   **Server Settings → Roles**, drag it up.
 5. For the boss ping, enable *Allow anyone to @mention this role* on the chosen role (or use
-   `permissions=309237894144` to also grant *Mention Everyone*).
+   `permissions=395405675520` to also grant *Mention Everyone*).
 6. Copy the **server ID** (Discord settings → Advanced → **Developer Mode**, then right-click the server →
    *Copy Server ID*) into `GUILD_ID`. With it, commands show up instantly.
 
@@ -209,7 +212,26 @@ Slash commands are in French (they are what players type).
 | `/succes` · `/titre` | Achievements and titles |
 | `/config` · `/config_importer` | **Staff**: configuration panel, import a config.json |
 | `/bot version·verifier·update·sync·commandes·recharger` | **Staff**: bot management |
-| `/admin donner·retirer·heros·reset·boss-lancer·boss-terminer·annonce` | **Staff**: player management |
+| `/admin donner·retirer` | **Staff**: give / take gems, gold, hero and weapon tickets |
+| `/admin heros·heros-retirer·arme·arme-retirer·xp` | **Staff**: give / remove a hero or weapon (stars, level), give account XP |
+| `/admin reset·boss-lancer·boss-terminer·annonce` | **Staff**: wipe a player, boss control, re-post the changelog |
+| `/recrutement installer·tickets` | **Staff**: post the alliance recruitment buttons, list open requests |
+
+## Alliance recruitment
+
+1. `/config` → 🏰 **Alliance**: pick the channels (welcome, requests, tickets), the roles (Pending, Recruit, Member,
+   recruitment admins, guild leaders and officers), then add each guild (its role, exact in-game name, places).
+2. `/recrutement installer` posts the two buttons.
+3. A player clicks **Je veux rejoindre une guilde** (gets *Pending*), then **Demander à rejoindre** and fills the
+   form (in-game name, level, power, availability, wanted guild).
+4. A private thread opens in the tickets channel with the player's card and roles, mentioning the admins:
+   - **Envoyer vers : [guilde]** — DM with the exact guild name (the menu shows members / places per guild);
+   - **Liste d'attente** — DM explaining the wait;
+   - **Refuser** — DM, *Pending* removed, ticket closed;
+   - **Valider** (admins, or a leader/officer who has that guild's role) — *Pending* and *Recruit* removed,
+     *Member* + guild role given, welcome DM, ticket closed.
+5. DM texts are editable in `/config` → ✉️ Recrutement : messages (`{guild}` = guild name). Buttons keep working
+   after a restart.
 
 ## Game rules
 

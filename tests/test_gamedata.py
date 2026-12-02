@@ -2,7 +2,7 @@ import unittest
 
 from tests.helpers import make_config, make_data
 from bot.gamedata import (Effect, normalize_element, normalize_name, normalize_weapon_type, parse_chain_states,
-                          parse_dps_multiplier, parse_effects, parse_hero)
+                          parse_dps_multiplier, parse_effects, parse_hero, parse_rarity)
 
 
 class GameDataTest(unittest.TestCase):
@@ -35,6 +35,11 @@ class GameDataTest(unittest.TestCase):
         self.assertEqual(weapon.rarity, 5)
         self.assertEqual(weapon.atk, 1407)
         self.assertIn(Effect("crit_chance", 3.0), weapon.effects)
+
+    def test_special_rarities_are_three_stars(self):
+        self.assertEqual([parse_rarity(v) for v in ("1", "2", "3", 3)], [1, 2, 3, 3])
+        self.assertEqual([parse_rarity(v) for v in ("collab", "Collab", "ascend", "Ascent")], [3, 3, 3, 3])
+        self.assertEqual(parse_rarity(None), 1)
 
     def test_parse_effects(self):
         effects = parse_effects("Fire type Atk +30% / Damage against Dark type +20% / Crit Hit Multiplier +50% / "
