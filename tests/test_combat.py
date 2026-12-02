@@ -176,5 +176,16 @@ class CombatTest(unittest.TestCase):
         self.assertGreater(strong, weak * 10)
 
 
+    def test_solo_boss_fight(self):
+        from bot.game.boss import boss_def, fight_solo
+        boss = boss_def(self.cfg, "unknown-id")                  # removed from the roster: the first boss
+        self.assertEqual(boss, self.cfg.boss.roster[0])
+        specs = [spec("A", leader=True), spec("B")]
+        team, fighter, result = fight_solo(self.cfg, specs, boss, 50_000, 50_000, random.Random(1))
+        self.assertEqual([f.name for f in team], ["A", "B"])
+        self.assertLessEqual(result.rounds, int(self.cfg.boss.solo_turns))
+        self.assertEqual(50_000 - fighter.hp, min(50_000, sum(f.total_damage for f in team)))
+
+
 if __name__ == "__main__":
     unittest.main()
