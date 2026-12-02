@@ -218,11 +218,11 @@ class Admin(commands.Cog):
     # -- /admin ----------------------------------------------------------------
 
     async def log_action(self, interaction: discord.Interaction, text: str) -> None:
-        """Reply in the channel and keep a trace in the staff channel."""
+        """Reply in the channel and keep a trace in the logs channel."""
         await interaction.response.send_message(text, allowed_mentions=discord.AllowedMentions.none())
-        if self.bot.channel("admin") and interaction.channel_id != self.bot.channel("admin").id:
-            await self.bot.safe_send(self.bot.channel("admin"), f"🛠️ {interaction.user.mention} : {text}",
-                                     allowed_mentions=discord.AllowedMentions.none())
+        logs = self.bot.log_channel()
+        if logs and interaction.channel_id != logs.id:
+            await self.bot.log_event(f"🛠️ {interaction.user.mention} : {text}")
 
     @admin.command(name="donner", description="Donner des gemmes, de l'or ou des tickets à un membre")
     @app_commands.describe(membre="Le membre", ressource="Gemmes, or, tickets héros ou tickets arme", montant="Quantité")

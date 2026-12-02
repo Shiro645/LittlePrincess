@@ -315,5 +315,79 @@ class RecruitmentTest(unittest.IsolatedAsyncioTestCase):
         player.send.assert_awaited()
 
 
+    def logs_channel(self):
+        logs = MagicMock(spec=self.discord.TextChannel)
+        logs.id, logs.mention = 800, "<#800>"
+        logs.send = AsyncMock()
+        self.bot.cfg.channels["logs"] = 800
+        self.bot.get_channel = lambda cid: logs if cid == 800 else None
+        return logs
+
+    async def test_recruitment_logs(self):
+        from bot.cogs.recruitment import SendSelect, TicketButton, roles_log
+        logs = self.logs_channel()
+        tid = await self.new_ticket()
+        player, admin = self.member(50, [11, 12]), self.member(1, [20])
+        server = self.server()
+        server.get_member.side_effect = lambda uid: {50: player}.get(uid)
+        self.bot.get_user = lambda uid: player if uid == 50 else None
+
+        def staff_click():
+            interaction = self.interaction(admin, server)
+            interaction.channel.mention = "<#555>"
+            return interaction
+
+        select = SendSelect(tid)
+        select.item._values = ["100"]
+        await select.callback(staff_click())
+        await TicketButton("accept", tid).callback(staff_click())
+        self.assertEqual([call.args[0] for call in logs.send.await_args_list], [
+            f"🎫 Ticket n°{tid} (<#555>) : <@1> oriente <@50> vers **Kanterbury**.",
+            "🎭 <@50> a reçu les rôles <@&13>, <@&100> et perdu les rôles <@&11>, <@&12> "
+            "(Recrutement : validé dans Kanterbury)",
+            f"🎫 Ticket n°{tid} (<#555>) : <@1> valide <@50> dans **Kanterbury**.",
+        ])
+        self.assertEqual(roles_log(player, [self.roles[11]], [], "Recrutement : demande envoyée"),
+                         "🎭 <@50> a reçu le rôle <@&11> (Recrutement : demande envoyée)")
+        self.assertEqual(roles_log(player, [self.roles[11]], [], "R", "le bot ne peut pas"),
+                         "⚠️ Rôles de <@50> non modifiés (R) : le bot ne peut pas.")
+
+    async def test_installer_checks_permissions(self):
+        from bot.cogs.recruitment import Recruitment
+        from bot.services.collection import GameError
+        cog = Recruitment(self.bot)
+        rec = self.bot.cfg.recruitment
+        rec.channels["request"], rec.channels["tickets"] = 500, 300
+        channel = MagicMock(spec=self.discord.TextChannel)
+        channel.mention = "<#500>"
+        channel.permissions_for.return_value = SimpleNamespace(view_channel=True, send_messages=False, embed_links=False)
+        self.bot.get_channel = lambda cid: channel if cid == 500 else None
+        interaction = self.interaction(self.member(1, [20], admin=True), self.server())
+        with self.assertRaises(GameError) as raised:
+            await Recruitment.installer.callback(cog, interaction)
+        self.assertEqual(str(raised.exception),
+                         "Il manque au bot ces permissions dans <#500> : Envoyer des messages, Intégrer des liens.")
+
+    def test_setup_warnings(self):
+        from bot.cogs.recruitment import setup_warnings
+        self.bot.cfg.recruitment.channels["tickets"] = 300
+        tickets = MagicMock(spec=self.discord.TextChannel)
+        tickets.mention = "<#300>"
+        tickets.permissions_for.return_value = SimpleNamespace(
+            view_channel=True, create_private_threads=True, send_messages_in_threads=True, manage_threads=False)
+        self.bot.get_channel = lambda cid: tickets if cid == 300 else None
+        for role_id, role in self.roles.items():
+            role.__ge__.return_value = role_id == 100          # the Kanterbury role is above the bot's role
+        server = self.server()
+        server.me.guild_permissions = SimpleNamespace(manage_roles=True)
+        self.assertEqual(setup_warnings(self.bot, server), [
+            "⚠️ Dans <#300>, il manque au bot : Gérer les fils (sinon pas de ticket, ou tickets impossibles à fermer).",
+            "⚠️ Ces rôles sont au-dessus du rôle du bot, il ne pourra pas les donner : <@&100>. "
+            "Monte le rôle du bot dans Paramètres du serveur → Rôles.",
+        ])
+        server.me.guild_permissions = SimpleNamespace(manage_roles=False)
+        self.assertIn("Gérer les rôles", setup_warnings(self.bot, server)[-1])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -8,6 +8,7 @@
   "channels": {
     "announcements": 0,
     "admin": 0,
+    "logs": 0,
     "level_up": 0,
     "achievements": 0,
     "boss": 0,

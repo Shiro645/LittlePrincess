@@ -137,7 +137,10 @@ FIELDS: list[Field] = [
        "Couleur des encadrés du bot, en hexadécimal (ex. #F5A9D0).", min=None),
 
     _channel("announcements", "Annonces des nouveautés", "Le bot y annonce les nouveautés après chaque mise à jour."),
-    _channel("admin", "Alertes du staff", "Nouvelle version disponible, erreurs, journal des changements de /config."),
+    _channel("admin", "Alertes du staff", "Nouvelle version disponible et problèmes de configuration. Reçoit aussi "
+             "les logs tant que le « Salon logs » n'est pas choisi."),
+    _channel("logs", "Salon logs", "Erreurs du bot avec leur cause, rôles donnés ou retirés, tickets de recrutement, "
+             "changements de /config et actions du staff. Vide = dans « Alertes du staff »."),
     _channel("level_up", "Montées de niveau", "« X passe niveau Y ». Vide = dans le salon où le membre a parlé."),
     _channel("achievements", "Succès débloqués", "Annonce des succès. Vide = dans le salon de l'action."),
     _channel("boss", "Boss du samedi", "Salon où le boss apparaît et où se joue le raid."),

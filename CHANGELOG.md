@@ -4,6 +4,11 @@
 written in French for the players. To release: bump __version__ in bot/__init__.py and add a
 section at the top of this file. -->
 
+## [1.7.0] - Salon logs
+- 📜 Staff : nouveau réglage **« Salon logs »** dans `/config` → Salons. Le bot y écrit ses erreurs avec leur cause, les rôles qu'il donne ou retire, les demandes de recrutement et les décisions (orienté, liste d'attente, refusé, validé), les changements de `/config` et les actions du staff
+- 💥 Quand une commande plante, le staff voit tout de suite la cause dans la réponse ; les joueurs voient « Le staff a été prévenu »
+- 🔎 `/recrutement installer` vérifie les permissions du bot (salon des demandes, salon des tickets, forum, rôles) et dit ce qui manque
+
 ## [1.6.0] - Les guildes se présentent
 - 🏰 **Présentation des guildes** : dans #demande-de-guilde, chaque guilde a sa fiche avec son nom, sa présentation, son style (tryhard, académique, chill…) et ses places, tirés de son post dans le forum des guildes
 - ◀️▶️ Boutons **<** et **>** pour passer d'une guilde à l'autre : chacun navigue dans sa propre copie, sans changer le message pour les autres
