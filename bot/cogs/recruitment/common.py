@@ -106,7 +106,7 @@ async def fetch_thread(bot, thread_id: Optional[int]) -> Optional[discord.Thread
 async def check_manager(interaction: discord.Interaction) -> bool:
     if can_manage(bot_of(interaction), interaction.user):
         return True
-    await interaction.response.send_message("⛔ Réservé aux admins du recrutement.", ephemeral=True)
+    await interaction.response.send_message("Réservé aux admins du recrutement.", ephemeral=True)
     return False
 
 
@@ -150,7 +150,7 @@ async def change_roles(bot, member: discord.Member, add: list, remove: list, rea
 
 
 def roles_log(member: discord.abc.User, add: list, remove: list, reason: str, error: Optional[str] = None) -> str:
-    """"🎭 @pseudo a reçu le rôle @En attente (Recrutement : demande envoyée)"."""
+    """"@pseudo a reçu le rôle @En attente (Recrutement : demande envoyée)"."""
     def names(roles):
         return ", ".join(r.mention for r in roles)
     if error:
@@ -160,7 +160,7 @@ def roles_log(member: discord.abc.User, add: list, remove: list, reason: str, er
         changes.append(f"reçu {'le rôle' if len(add) == 1 else 'les rôles'} {names(add)}")
     if remove:
         changes.append(f"perdu {'le rôle' if len(remove) == 1 else 'les rôles'} {names(remove)}")
-    return f"🎭 {member.mention} a {' et '.join(changes)} ({reason})"
+    return f"{member.mention} a {' et '.join(changes)} ({reason})"
 
 
 async def open_ticket(bot, user_id: int):

@@ -14,7 +14,8 @@ from discord.ext import commands, tasks
 
 from .. import timeutil
 from ..game.boss import boss_attacks, boss_def, boss_fighter, fight_solo
-from ..game.combat import ACTION_ATTACK, ACTION_AUTO, ACTION_GUARD, ACTION_SKILL, Battle, Fighter, boss_turn, make_fighter
+from ..game.combat import (ACTION_ATTACK, ACTION_AUTO, ACTION_GUARD, ACTION_SKILL, CHAIN_MARK, Battle, Fighter, boss_turn,
+                           make_fighter)
 from ..game.simulate import estimate_damage
 from ..game.teams import build_specs
 from ..services.collection import GameError
@@ -29,17 +30,17 @@ from ._common import bot_of
 log = logging.getLogger(__name__)
 
 LIVE_GRACE = timedelta(minutes=30)   # if the bot starts late, the live raid can still begin
-ACTION_LABELS = {ACTION_ATTACK: "⚔️ Attaque", ACTION_SKILL: "✨ Compétence", ACTION_GUARD: "🛡️ Garde",
-                 ACTION_AUTO: "🤖 Auto"}
-ACTION_HELP = ("⚔️ **Attaque** : attaque normale renforcée, sans compétence\n"
-               "✨ **Compétence** : ton leader 👑 lance sa compétence d'arme si elle est prête (et déclenche les "
+ACTION_LABELS = {ACTION_ATTACK: "Attaque", ACTION_SKILL: "Compétence", ACTION_GUARD: "Garde",
+                 ACTION_AUTO: "Auto"}
+ACTION_HELP = ("**Attaque** : attaque normale renforcée, sans compétence\n"
+               "**Compétence** : ton leader lance sa compétence d'arme si elle est prête (et déclenche les "
                "chaînes), les autres héros attaquent\n"
-               "🛡️ **Garde** : dégâts subis réduits, les soutiens soignent\n"
+               "**Garde** : dégâts subis réduits, les soutiens soignent\n"
                "-# Seul le leader a une compétence d'arme, rechargée selon son vrai temps de recharge en jeu.")
 
 
 def boss_embed(cfg, boss: dict, hp: int, hp_max: int, title: str = "", description: str = "") -> discord.Embed:
-    e = ui.embed(cfg, title or f"👹 {boss['name']}", description or boss.get("description", ""), colour=0xC62828)
+    e = ui.embed(cfg, title or boss['name'], description or boss.get("description", ""), colour=0xC62828)
     element = boss.get("element")
     e.add_field(name="Élément", value=f"{ui.ELEMENT_EMOJI.get(element, '')} {ui.ELEMENT_FR.get(element, '—')}")
     e.add_field(name="DEF", value=num(boss.get("defense", 0)))
@@ -76,14 +77,14 @@ class Raid:
     def team_status(self, user_id: int) -> str:
         parts = []
         for f in self.participants.get(user_id, []):
-            crown = "👑 " if f.spec.leader else ""
+            leader = " (leader)" if f.spec.leader else ""
             if not f.alive:
-                parts.append(f"💀 {crown}~~{f.name}~~")
+                parts.append(f"~~{f.name}~~{leader} K.O.")
                 continue
-            line = f"{crown}**{f.name}** ❤️ {int(f.hp_ratio * 100)} %"
+            line = f"**{f.name}**{leader} {int(f.hp_ratio * 100)} % PV"
             if f.spec.leader:
                 turns = self.battle.turns_until_skill(f)
-                line += " · ✨ compétence prête" if turns == 0 else f" · ⏳ compétence dans {turns} tour{'s' if turns > 1 else ''}"
+                line += " · compétence prête" if turns == 0 else f" · compétence dans {turns} tour{'s' if turns > 1 else ''}"
             parts.append(line)
         return "\n".join(parts)
 
@@ -140,13 +141,13 @@ class Raid:
                 if f.alive and self.fighter.alive:
                     battle.act(f, action)
             gained = sum(f.total_damage for f in team) - before
-            chains = sum(1 for line in battle.lines_since(start) if line.startswith("🔗"))
+            chains = sum(1 for line in battle.lines_since(start) if line.startswith(CHAIN_MARK))
             dealt[uid] = gained
             self.damage[uid] = self.damage.get(uid, 0) + gained
             afk = "" if uid in self.actions else " *(auto)*"
             line = f"{ACTION_LABELS.get(action, action)}{afk} **{self.names[uid]}** — {num(gained)} dégâts"
             if chains:
-                line += f" · 🔗×{chains}"
+                line += f" · {chains} enchaînement{'s' if chains > 1 else ''}"
             summary.append(line)
         start = battle.mark()
         if self.fighter.alive:
@@ -169,10 +170,10 @@ class TurnView(BaseView):
     async def _choose(self, interaction: discord.Interaction, action: str) -> None:
         raid = self.raid
         if interaction.user.id not in raid.participants:
-            await interaction.response.send_message("Rejoins d'abord le raid avec ➕ !", ephemeral=True)
+            await interaction.response.send_message("Rejoins d'abord le raid avec le bouton « Rejoindre » !", ephemeral=True)
             return
         if not any(f.alive for f in raid.participants[interaction.user.id]):
-            await interaction.response.send_message("Toute ton équipe est K.O. 💀", ephemeral=True)
+            await interaction.response.send_message("Toute ton équipe est K.O.", ephemeral=True)
             return
         raid.actions[interaction.user.id] = action
         await interaction.response.send_message(
@@ -180,19 +181,19 @@ class TurnView(BaseView):
         if all(uid in raid.actions for uid in raid.alive_participants()):
             raid.all_chose.set()
 
-    @discord.ui.button(label="Attaque", emoji="⚔️", style=discord.ButtonStyle.primary)
+    @discord.ui.button(label="Attaque", style=discord.ButtonStyle.primary)
     async def attack(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await self._choose(interaction, ACTION_ATTACK)
 
-    @discord.ui.button(label="Compétence", emoji="✨", style=discord.ButtonStyle.success)
+    @discord.ui.button(label="Compétence", style=discord.ButtonStyle.success)
     async def skill(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await self._choose(interaction, ACTION_SKILL)
 
-    @discord.ui.button(label="Garde", emoji="🛡️", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="Garde", style=discord.ButtonStyle.secondary)
     async def guard(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await self._choose(interaction, ACTION_GUARD)
 
-    @discord.ui.button(label="Rejoindre", emoji="➕", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="Rejoindre", style=discord.ButtonStyle.secondary)
     async def join(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if isinstance(interaction.user, discord.Member):
             await reply(interaction, await self.raid.join(interaction.user), ephemeral=True)    # errors: BaseView
@@ -295,7 +296,7 @@ class Boss(commands.Cog):
             self.raid_task = asyncio.create_task(self.run_raid(self.raid, solo_end))
         else:
             await self.bot.safe_send(channel, embed=boss_embed(
-                self.cfg, boss, 0, 0, f"👹 {boss['name']} est apparu !",
+                self.cfg, boss, 0, 0, f"{boss['name']} est apparu !",
                 f"Le raid en direct est passé, mais tu peux l'affronter en solo avec `/boss solo` jusqu'à "
                 f"{timeutil.discord_ts(solo_end, 'F')}."))
         log.info("Boss %s opened (week %s, live=%s)", boss["id"], week, live)
@@ -323,8 +324,8 @@ class Boss(commands.Cog):
             return
         join_end = timeutil.now(self.cfg) + timedelta(seconds=int(cfg.join_seconds))
         ping = f"<@&{int(self.cfg.roles.boss_ping)}> " if int(self.cfg.roles.boss_ping or 0) else ""
-        intro = boss_embed(self.cfg, raid.boss, 0, 0, f"👹 {raid.boss['name']} attaque Kanterbury !",
-                           f"{raid.boss.get('description', '')}\n\nCliquez sur **➕ Rejoindre** avec votre équipe ! "
+        intro = boss_embed(self.cfg, raid.boss, 0, 0, f"{raid.boss['name']} attaque Kanterbury !",
+                           f"{raid.boss.get('description', '')}\n\nCliquez sur **Rejoindre** avec votre équipe ! "
                            f"Premier tour {timeutil.discord_ts(join_end)} · {cfg.max_turns} tours max · "
                            f"{cfg.turn_seconds} s par tour.")
         intro_view = TurnView(raid, joining_only=True)
@@ -343,7 +344,7 @@ class Boss(commands.Cog):
             intro_view.stop()
             await message.edit(view=None)
             await bot.db.execute("UPDATE boss_events SET status = 'solo' WHERE id = ?", (raid.event_id,))
-            await bot.safe_send(channel, f"😴 Personne n'a rejoint le raid… Le rattrapage `/boss solo` reste ouvert "
+            await bot.safe_send(channel, f"Personne n'a rejoint le raid… Le rattrapage `/boss solo` reste ouvert "
                                          f"jusqu'à {timeutil.discord_ts(solo_end, 'F')}.")
             return
 
@@ -381,7 +382,7 @@ class Boss(commands.Cog):
                              (int(killed), raid.event_id))
         ranking = sorted(raid.damage.items(), key=lambda kv: -kv[1])
         lines = [f"`{i + 1}.` **{raid.names[uid]}** — {num(dmg)}" for i, (uid, dmg) in enumerate(ranking)]
-        title = f"🏆 {raid.boss['name']} est vaincu !" if killed else f"⏱️ Fin du raid — {raid.boss['name']} a survécu"
+        title = f"{raid.boss['name']} est vaincu !" if killed else f"Fin du raid — {raid.boss['name']} a survécu"
         e = ui.embed(self.cfg, title, "\n".join(lines)[:4000], colour=0x2E7D32 if killed else 0xC62828)
         e.add_field(name="Rattrapage", value=f"Les absents peuvent encore combattre avec `/boss solo` jusqu'à "
                                              f"{timeutil.discord_ts(solo_end, 'F')}. Récompenses distribuées ensuite.")
@@ -435,7 +436,7 @@ class Boss(commands.Cog):
         boss = boss_def(cfg, event["boss_id"])
         lines = [f"{ui.rank(i)} **{await bot.display_name(r['user_id'])}** — "
                  f"{num(r['damage'])} · {format_rewards(given.get(r['user_id'], {}))}" for i, r in enumerate(rows)]
-        title = f"🎁 Récompenses — {boss['name']} " + ("(vaincu ✅)" if killed else "(survivant ❌)")
+        title = f"Récompenses — {boss['name']} " + ("(vaincu ✅)" if killed else "(survivant ❌)")
         await bot.safe_send(bot.channel("boss"), embed=ui.embed(cfg, title, "\n".join(lines)[:4000] or "Aucun participant."))
         for uid, achs in unlocked.items():
             user = bot.get_user(uid)
@@ -452,7 +453,7 @@ class Boss(commands.Cog):
         if event:
             boss = boss_def(cfg, event["boss_id"])
             participants = await bot.db.fetchval("SELECT COUNT(*) FROM boss_damage WHERE event_id = ?", (event["id"],), 0)
-            status = {"live": "⚔️ Raid en direct en cours !", "solo": "🧍 Rattrapage solo ouvert (`/boss solo`)"}
+            status = {"live": "Raid en direct en cours !", "solo": "Rattrapage solo ouvert (`/boss solo`)"}
             desc = (f"{status.get(event['status'], '')}\nFin : {timeutil.discord_ts(datetime.fromisoformat(event['solo_end']), 'F')}"
                     f"\nParticipants : {participants}" + ("\n✅ **Vaincu !**" if event["killed"] else ""))
             await interaction.response.send_message(embed=boss_embed(cfg, boss, event["hp"], event["hp_max"],
@@ -509,13 +510,13 @@ class Boss(commands.Cog):
             return killed_now, row["hp"], unlocked, xp
 
         killed_now, hp_left, unlocked, xp = await bot.db.transaction(_tx)
-        title = f"👹 {boss['name']} — {num(damage)} dégâts"
+        title = f"{boss['name']} — {num(damage)} dégâts"
         if killed_now:
-            title = f"🏆 Coup de grâce ! {boss['name']} est vaincu !"
+            title = f"Coup de grâce ! {boss['name']} est vaincu !"
         fallen = " Ton équipe est tombée…" if not any(f.alive for f in team) else ""
         e = boss_embed(cfg, boss, hp_left, hp_max, title, f"Combat solo en {result.rounds} tours.{fallen}")
         e.add_field(name="Ton équipe", value="\n".join(
-            f"{'💀' if not f.alive else '❤️'} **{f.name}** — {num(f.total_damage)}" for f in team), inline=False)
+            f"**{f.name}** — {num(f.total_damage)}" + (" (K.O.)" if not f.alive else "") for f in team), inline=False)
         await interaction.followup.send(embed=e, view=LogView(cfg, result, f"Solo contre {boss['name']}"))
         xp.achievements += unlocked
         await bot.handle_xp_result(interaction.user, xp, interaction.channel)
@@ -531,7 +532,7 @@ class Boss(commands.Cog):
                                      (event["id"],))
         lines = [f"`{i + 1}.` **{await bot.display_name(r['user_id'])}** — {num(r['damage'])}"
                  f"{' (solo)' if r['mode'] == 'solo' else ''}" for i, r in enumerate(rows)]
-        await interaction.response.send_message(embed=ui.embed(bot.cfg, f"👹 Classement — {boss['name']}",
+        await interaction.response.send_message(embed=ui.embed(bot.cfg, f"Classement — {boss['name']}",
                                                                "\n".join(lines) or "Aucun participant."))
 
     # -- used by /admin ---------------------------------------------------------

@@ -38,7 +38,7 @@ class DuelView(BaseView):
         self.cog.pending.discard(self.opponent.id)
         self.stop()
 
-    @discord.ui.button(label="Accepter", emoji="⚔️", style=discord.ButtonStyle.success)
+    @discord.ui.button(label="Accepter", style=discord.ButtonStyle.success)
     async def accept(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if interaction.user.id != self.opponent.id:
             await interaction.response.send_message("Seul l'adversaire peut accepter.", ephemeral=True)
@@ -52,13 +52,13 @@ class DuelView(BaseView):
             return
         await interaction.edit_original_response(content=None, embed=embed, view=view)
 
-    @discord.ui.button(label="Refuser", emoji="✖️", style=discord.ButtonStyle.danger)
+    @discord.ui.button(label="Refuser", style=discord.ButtonStyle.danger)
     async def refuse(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if interaction.user.id != self.opponent.id:
             await interaction.response.send_message("Seul l'adversaire peut refuser.", ephemeral=True)
             return
         self._finish()
-        await interaction.response.edit_message(content=f"🏳️ {self.opponent.display_name} a refusé le duel.",
+        await interaction.response.edit_message(content=f"{self.opponent.display_name} a refusé le duel.",
                                                 embed=None, view=None)
 
     @discord.ui.button(label="Annuler", style=discord.ButtonStyle.secondary)
@@ -75,7 +75,7 @@ class DuelView(BaseView):
         self._finish()
         if self.message:
             try:
-                await self.message.edit(content=f"⌛ {self.opponent.display_name} n'a pas répondu à temps.",
+                await self.message.edit(content=f"{self.opponent.display_name} n'a pas répondu à temps.",
                                         embed=None, view=None)
             except discord.HTTPException:
                 pass
@@ -117,9 +117,9 @@ class Colosseum(commands.Cog):
 
         units_a = await bot.collection.team_units(challenger.id)
         units_b = await bot.collection.team_units(adversaire.id)
-        e = ui.embed(bot.cfg, "⚔️ Défi au Colisée !",
+        e = ui.embed(bot.cfg, "Défi au Colisée !",
                      f"{challenger.mention} défie {adversaire.mention}"
-                     + (f" avec une mise de 💎 **{num(mise)}** chacun !" if mise else " (sans mise) !"))
+                     + (f" avec une mise de **{num(mise)} gemmes** chacun !" if mise else " (sans mise) !"))
         e.add_field(name=f"{challenger.display_name} — {num(power(bot.cfg, units_a))}",
                     value="\n".join(ui.hero_line(u.hero, u.stars, u.level) for u in units_a))
         e.add_field(name=f"{adversaire.display_name} — {num(power(bot.cfg, units_b))}",
@@ -172,12 +172,12 @@ class Colosseum(commands.Cog):
         unlocked, xp_results = await bot.db.transaction(_tx)
 
         if winner is not None:
-            title = f"🏆 {winner.display_name} remporte le duel !"
+            title = f"{winner.display_name} remporte le duel !"
             desc = f"en {result.rounds} tours" + (" (aux PV restants)" if result.timeout else "")
             if bet:
-                desc += f" — gain : 💎 **{num(bet * 2)}**"
+                desc += f" — gain : **{num(bet * 2)} gemmes**"
         else:
-            title, desc = "🤝 Égalité parfaite !", "Les mises sont rendues."
+            title, desc = "Égalité parfaite !", "Les mises sont rendues."
         e = ui.embed(cfg, title, desc)
         e.add_field(name=a.display_name, value="\n".join(fighter_line(f) for f in result.side(0)))
         e.add_field(name=b.display_name, value="\n".join(fighter_line(f) for f in result.side(1)))
@@ -201,10 +201,10 @@ class Colosseum(commands.Cog):
             "FROM duels WHERE challenger = :u OR opponent = :u", {"u": target.id})
         total, wins, losses, net = (row["total"] or 0, row["wins"] or 0, row["losses"] or 0, row["net"] or 0)
         draws = total - wins - losses
-        e = ui.embed(bot.cfg, f"⚔️ Colisée — {target.display_name}",
+        e = ui.embed(bot.cfg, f"Colisée — {target.display_name}",
                      f"Duels : **{total}** · Victoires : **{wins}** · Défaites : **{losses}**"
                      + (f" · Égalités : **{draws}**" if draws else "") + "\n"
-                     f"Bilan des mises : 💎 {'+' if net >= 0 else ''}{num(net)}")
+                     f"Bilan des mises : {'+' if net >= 0 else ''}{num(net)} gemmes")
         await interaction.response.send_message(embed=e)
 
 

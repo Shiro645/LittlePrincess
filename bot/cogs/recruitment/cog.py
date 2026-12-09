@@ -179,7 +179,7 @@ class Recruitment(commands.Cog):
                 await db.execute("INSERT INTO guild_posts (post_id, role_id, name) VALUES (?, ?, ?) "
                                  "ON CONFLICT(post_id) DO UPDATE SET role_id = excluded.role_id, name = excluded.name",
                                  (post.id, role.id, post.name))
-                await self.bot.log_event(f"🏰 Nouvelle guilde **{post.name}** (<#{post.id}>) : rôle {role.mention} "
+                await self.bot.log_event(f"Nouvelle guilde **{post.name}** (<#{post.id}>) : rôle {role.mention} "
                                          + ("créé." if created else "existant repris."))
                 await self.give_author(server, post, role)
             if category is not None:
@@ -196,7 +196,7 @@ class Recruitment(commands.Cog):
         """In the logs: the guild is no longer offered, with a button to delete its role and channel."""
         role = role_of(server, link["role_id"])
         channel = server.get_channel(int(link["channel_id"])) if link["channel_id"] else None
-        text = f"🗑️ Le post de la guilde **{link['name']}** n'existe plus : elle n'est plus proposée."
+        text = f"Le post de la guilde **{link['name']}** n'existe plus : elle n'est plus proposée."
         if role is None and channel is None:
             await self.bot.log_event(text)
             return
@@ -235,7 +235,7 @@ class Recruitment(commands.Cog):
         category = server.get_channel(category_id)
         if not isinstance(category, discord.CategoryChannel):
             self.problems.append("La catégorie des salons de guilde est introuvable : choisis-la à nouveau dans "
-                                 "`/config` → 🏰 Alliance.")
+                                 "`/config` → Alliance.")
             return None
         return category
 
@@ -288,7 +288,7 @@ class Recruitment(commands.Cog):
         else:
             await self.rename_channel(channel, name, "Salon de guilde en minuscules")
         await self.bot.db.execute("UPDATE guild_posts SET channel_id = ? WHERE post_id = ?", (channel.id, post.id))
-        await self.bot.log_event(f"💬 Salon {channel.mention} " + ("créé" if created else "existant repris")
+        await self.bot.log_event(f"Salon {channel.mention} " + ("créé" if created else "existant repris")
                                  + f" pour la guilde **{post.name}**.")
 
     @staticmethod
@@ -308,7 +308,7 @@ class Recruitment(commands.Cog):
         except discord.HTTPException as exc:
             log.warning("Cannot rename the role of guild %s: %s", old, exc)
             return
-        await self.bot.log_event(f"✏️ Guilde renommée : **{old}** → **{new}** (rôle {role.mention}).")
+        await self.bot.log_event(f"Guilde renommée : **{old}** → **{new}** (rôle {role.mention}).")
 
     async def give_author(self, server: discord.Guild, post: ForumPost, role: discord.Role) -> None:
         """The author of a guild post gets its role."""
@@ -411,7 +411,7 @@ class Recruitment(commands.Cog):
         if not cfg.roles.pending:
             missing.append("rôle « En attente »")
         if missing:
-            raise GameError("À régler d'abord dans `/config` → 🏰 Alliance : " + ", ".join(missing) + ".")
+            raise GameError("À régler d'abord dans `/config` → Alliance : " + ", ".join(missing) + ".")
         channel = bot.get_channel(int(cfg.channels.request))
         if not isinstance(channel, (discord.TextChannel, discord.Thread)):
             raise GameError("Le salon « Demandes » configuré est introuvable.")
@@ -424,24 +424,24 @@ class Recruitment(commands.Cog):
             await self.sync()
         message = await channel.send(**panel_content(bot, channel.guild))
         await bot.db.set_meta(PANEL_KEY, f"{channel.id}:{message.id}")
-        await bot.log_event(f"🛠️ {interaction.user.mention} a posté le panneau de recrutement dans {channel.mention}.")
+        await bot.log_event(f"{interaction.user.mention} a posté le panneau de recrutement dans {channel.mention}.")
         notes = [f"✅ Panneau posté dans {channel.mention} ({len(self.guilds)} guilde(s)). Il se met à jour tout "
                  "seul à chaque post du forum."]
         notes += setup_warnings(bot, channel.guild)
         if not self.forum_id():
-            notes.append("⚠️ Choisis le forum « Guildes » dans `/config` → 🏰 Alliance : chaque post y devient une "
+            notes.append("⚠️ Choisis le forum « Guildes » dans `/config` → Alliance : chaque post y devient une "
                          "guilde, avec son rôle créé par le bot.")
         elif self.forum_problem:
             notes.append(f"⚠️ {self.forum_problem}.")
         else:
             if not self.guilds:
-                notes.append("ℹ️ Aucun post dans le forum pour l'instant : chaque nouveau post y ajoutera une guilde.")
+                notes.append("Aucun post dans le forum pour l'instant : chaque nouveau post y ajoutera une guilde.")
             if self.duplicates:
                 notes.append("⚠️ Posts en double (même titre qu'un post plus ancien, ignorés) : "
                              + ", ".join(f"« {title} »" for title in self.duplicates))
             notes += [f"⚠️ {problem}" for problem in self.problems]
             if not int(cfg.channels.get("guilds_category") or 0):
-                notes.append("ℹ️ Choisis la « Catégorie des salons de guilde » dans `/config` → 🏰 Alliance pour que le "
+                notes.append("Choisis la « Catégorie des salons de guilde » dans `/config` → Alliance pour que le "
                              "bot crée un salon par guilde.")
             if not bot.intents.message_content:
                 notes.append("⚠️ *Message Content Intent* est désactivé : le bot ne peut pas lire le texte des posts. "
@@ -477,7 +477,7 @@ class Recruitment(commands.Cog):
             thread = f"<#{row['thread_id']}>" if row["thread_id"] else "—"
             lines.append(f"**{ign}** (<@{row['user_id']}>) · {status_text(bot, row)}\n-# {thread}")
         await interaction.response.send_message(
-            embed=ui.embed(bot.cfg, f"📨 Demandes en cours ({len(rows)})", "\n\n".join(lines)[:4000] or "Aucune."),
+            embed=ui.embed(bot.cfg, f"Demandes en cours ({len(rows)})", "\n\n".join(lines)[:4000] or "Aucune."),
             ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
 

@@ -15,10 +15,11 @@ from ..services.players import fmt_num
 ELEMENT_EMOJI = {"basic": "⚪", "fire": "🔥", "water": "💧", "earth": "🌿", "light": "☀️", "dark": "🌑"}
 ELEMENT_FR = {"basic": "Basique", "fire": "Feu", "water": "Eau", "earth": "Terre", "light": "Lumière", "dark": "Ténèbres"}
 ROLE_EMOJI = {"warrior": "⚔️", "tank": "🛡️", "ranged": "🏹", "support": "💚"}
-STAR_EMOJI = {1: "⭐", 2: "⭐", 3: "⭐"}     # hero rarity colours (1 red, 2 blue, 3 yellow)
+STAR_EMOJI = {1: "⭐", 2: "⭐", 3: "⭐", "collab": "⭐"}     # rarity colours: 1 red, 2 blue, 3 yellow, collab pink
 ROLE_FR = {"warrior": "Guerrier", "tank": "Tank", "ranged": "Distance", "support": "Soutien"}
 STATE_FR = {"downed": "À terre", "airborne": "Projeté", "injured": "Blessé", None: "—"}
 RARITY_COLORS = {1: 0x9E9E9E, 2: 0x42A5F5, 3: 0xFFC107, 4: 0xAB47BC, 5: 0xFF7043}
+COLLAB_COLOR = 0xFF72E0
 
 ATTRIBUTION = "Données : Guardian Tales TOP • gtales.top"
 
@@ -36,7 +37,7 @@ def embed(cfg, title: str = "", description: str = "", colour: Optional[int] = N
 
 
 def apply_icons(tokens: dict[str, str]) -> None:
-    """Use the uploaded game icons (keys: element, role or star1..star3)."""
+    """Use the uploaded game icons (keys: element, role, star1..star3 or star_collab)."""
     for key in ELEMENT_EMOJI:
         if key in tokens:
             ELEMENT_EMOJI[key] = tokens[key]
@@ -44,8 +45,9 @@ def apply_icons(tokens: dict[str, str]) -> None:
         if key in tokens:
             ROLE_EMOJI[key] = tokens[key]
     for rarity in STAR_EMOJI:
-        if f"star{rarity}" in tokens:
-            STAR_EMOJI[rarity] = tokens[f"star{rarity}"]
+        name = f"star{rarity}" if isinstance(rarity, int) else f"star_{rarity}"
+        if name in tokens:
+            STAR_EMOJI[rarity] = tokens[name]
 
 
 def partial_emoji(token: str):
@@ -59,13 +61,25 @@ def stars_text(n: int) -> str:
 
 
 def stars(n: int) -> str:
-    """Star icons (upgraded stars: always the gold star)."""
+    """Gold star icons (weapons)."""
     return STAR_EMOJI[3] * max(0, int(n))
 
 
 def rarity(n: int) -> str:
-    """Base rarity of a hero, with the game's colour (1★ red, 2★ blue, 3★ gold)."""
+    """n stars in the colour of rarity n (1★ red, 2★ blue, 3★ gold)."""
     return STAR_EMOJI.get(max(1, min(3, int(n))), STAR_EMOJI[3]) * max(0, int(n))
+
+
+def hero_stars(hero: Hero, n: Optional[int] = None) -> str:
+    """The stars of a hero (n = its current stars, else its base rarity), always in the colour of its base rarity:
+    a 1★ hero evolved to 5★ keeps red stars; collab heroes have pink ones."""
+    count = hero.rarity if n is None else n
+    icon = STAR_EMOJI["collab"] if hero.collab else STAR_EMOJI.get(max(1, min(3, hero.rarity)), STAR_EMOJI[3])
+    return icon * max(0, int(count))
+
+
+def hero_colour(hero: Hero) -> int:
+    return COLLAB_COLOR if hero.collab else RARITY_COLORS.get(hero.rarity, RARITY_COLORS[3])
 
 
 def element(key: str) -> str:
@@ -80,7 +94,7 @@ def hero_line(hero: Hero, star_count: Optional[int] = None, level: Optional[int]
     """'<element><role> **Name** · ★★★ · niv. 40'"""
     parts = [f"{ELEMENT_EMOJI.get(hero.element, '')}{ROLE_EMOJI.get(hero.role, '')} **{hero.name}**"]
     if star_count is not None:
-        parts.append(stars(star_count))
+        parts.append(hero_stars(hero, star_count))
     if level is not None:
         parts.append(f"niv. {level}")
     return " · ".join(parts)
@@ -89,7 +103,7 @@ def hero_line(hero: Hero, star_count: Optional[int] = None, level: Optional[int]
 def weapon_line(cfg, weapon: WeaponDef, star_count: Optional[int] = None, level: Optional[int] = None) -> str:
     kind = cfg.weapons.type_names.get(weapon.weapon_type, weapon.weapon_type)
     excl = " ✦" if weapon.is_exclusive else ""
-    parts = [f"🗡️ **{weapon.name}**{excl}", kind]
+    parts = [f"**{weapon.name}**{excl}", kind]
     if star_count is not None:
         parts.append(stars(star_count))
     if level is not None:
@@ -108,8 +122,8 @@ def num(n: int) -> str:
 
 
 def rank(index: int) -> str:
-    """Leaderboard position: 🥇 🥈 🥉, then `4.`, `5.`…"""
-    return ("🥇", "🥈", "🥉")[index] if index < 3 else f"`{index + 1}.`"
+    """Leaderboard position: `1.`, `2.`…"""
+    return f"`{index + 1}.`"
 
 
 def paginate(lines: list[str], per_page: int = 15, limit: int = 3900) -> list[str]:

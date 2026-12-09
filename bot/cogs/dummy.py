@@ -79,17 +79,17 @@ class Dummy(commands.Cog):
 
         record, unlocked, xp = await bot.db.transaction(_tx)
         target = f"mannequin {ui.ELEMENT_EMOJI[element.value]} {element.name}" if element else "mannequin neutre"
-        e = ui.embed(cfg, f"🎯 {num(total)} dégâts en {turns} tours",
+        e = ui.embed(cfg, f"{num(total)} dégâts en {turns} tours",
                      f"Contre le {target} (DEF {cfg.dummy.defense}) — moyenne **{num(total // turns)}**/tour")
         for f in sorted(run.team, key=lambda f: -f.total_damage):
             share = f.total_damage / total * 100 if total else 0
             e.add_field(name=f"{f.name} — {num(f.total_damage)} ({share:.0f} %)",
-                        value=f"⚔️ {num(f.damage['na'])} · ✨ {num(f.damage['skill'])} · 🔗 {num(f.damage['chain'])}",
+                        value=f"Attaques {num(f.damage['na'])} · Compétence {num(f.damage['skill'])} · Chaînes {num(f.damage['chain'])}",
                         inline=False)
         e.add_field(name="Dégâts par tour", value=f"`{sparkline(run.per_round)}` pic : {num(max(run.per_round))}",
                     inline=False)
         if record:
-            e.set_footer(text="🏅 Nouveau record personnel !")
+            e.set_footer(text="Nouveau record personnel !")
         elif not ranked:
             e.set_footer(text="Test libre (non classé : seul l'équipe sur le mannequin neutre compte)")
         await interaction.response.send_message(embed=e)
@@ -103,7 +103,7 @@ class Dummy(commands.Cog):
                                      (int(bot.cfg.dummy.leaderboard_size),))
         lines = [f"`{i + 1}.` **{await bot.display_name(r['user_id'])}** — {num(r['best'])}" for i, r in enumerate(rows)]
         await interaction.response.send_message(
-            embed=ui.embed(bot.cfg, "🎯 Classement du dummy", "\n".join(lines) or "Aucun score."))
+            embed=ui.embed(bot.cfg, "Classement du dummy", "\n".join(lines) or "Aucun score."))
 
 
 async def setup(bot) -> None:

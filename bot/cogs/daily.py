@@ -32,8 +32,8 @@ def mission_block(st) -> str:
     if st.claimed:
         return f"✅ ~~{st.mission['name']}~~\n-# Récupérée · {reward}"
     if st.done:
-        return f"🎁 **{st.mission['name']}**\n-# Terminée ! À récupérer : {reward}"
-    return f"▫️ **{st.mission['name']}**\n`{ui.progress_bar(done, target, 10)}` {done}/{target}　·　{reward}"
+        return f"**{st.mission['name']}**\n-# Terminée ! À récupérer : {reward}"
+    return f"**{st.mission['name']}**\n`{ui.progress_bar(done, target, 10)}` {done}/{target}　·　{reward}"
 
 
 async def missions_embed(bot, user: discord.abc.User) -> tuple[discord.Embed, bool]:
@@ -43,14 +43,14 @@ async def missions_embed(bot, user: discord.abc.User) -> tuple[discord.Embed, bo
     daily_end = timeutil.next_reset(cfg)
     weekly_end = daily_end + timedelta(days=(6 - timeutil.game_day(cfg).weekday()))
     parts = []
-    for weekly, title, end in ((False, "☀️ Missions du jour", daily_end), (True, "📆 Missions de la semaine", weekly_end)):
+    for weekly, title, end in ((False, "Missions du jour", daily_end), (True, "Missions de la semaine", weekly_end)):
         group = [st for st in states if st.weekly == weekly]
         finished = sum(1 for st in group if st.done)
         header = f"### {title}　{finished}/{len(group)}\n-# Nouvelles missions {timeutil.discord_ts(end)}"
         parts.append(header + "\n\n" + ("\n\n".join(mission_block(st) for st in group) or "—"))
-    e = ui.embed(cfg, f"📋 Missions de {user.display_name}", "\n\n".join(parts)[:4096])
-    e.set_footer(text="🎁 Des missions sont terminées : clique sur « Tout récupérer »." if claimable
-                 else "▫️ en cours · 🎁 à récupérer · ✅ récupérée")
+    e = ui.embed(cfg, f"Missions de {user.display_name}", "\n\n".join(parts)[:4096])
+    e.set_footer(text="Des missions sont terminées : clique sur « Tout récupérer »." if claimable
+                 else "✅ = récupérée")
     return e, claimable
 
 
@@ -61,7 +61,7 @@ class ClaimView(BaseView):
         super().__init__(timeout=300)
         self.owners = (owner_id,)
 
-    @discord.ui.button(label="Tout récupérer", emoji="🎁", style=discord.ButtonStyle.success)
+    @discord.ui.button(label="Tout récupérer", style=discord.ButtonStyle.success)
     async def claim(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         bot = bot_of(interaction)
         total, claimed = await bot.progress.claim_missions(interaction.user.id)
@@ -69,7 +69,7 @@ class ClaimView(BaseView):
         button.disabled = not claimable
         await interaction.response.edit_message(embed=e, view=self)
         if claimed:
-            await interaction.followup.send(f"🎁 {len(claimed)} mission(s) récupérée(s) : {format_rewards(total)}",
+            await interaction.followup.send(f"{len(claimed)} mission(s) récupérée(s) : {format_rewards(total)}",
                                             ephemeral=True)
 
 
@@ -101,11 +101,11 @@ class Daily(commands.Cog):
         streak, reward, unlocked = await bot.db.transaction(_tx)
         n = len(cfg.daily.rewards)
         position = (streak - 1) % n
-        calendar = " ".join("✅" if i < position else "🎁" if i == position else "⬜" for i in range(n))
+        calendar = f"`{ui.progress_bar(position + 1, n, n)}` jour {position + 1}/{n}"
         tomorrow = daily_reward(cfg, streak + 1)
-        e = ui.embed(cfg, "☀️ Récompense quotidienne",
+        e = ui.embed(cfg, "Récompense quotidienne",
                      f"Tu reçois **{format_rewards(reward)}**\n\n"
-                     f"🔥 Série : **{streak}** jour{'s' if streak > 1 else ''}\n{calendar}\n\n"
+                     f"Série : **{streak}** jour{'s' if streak > 1 else ''}\n{calendar}\n\n"
                      f"-# Demain : {format_rewards(tomorrow)} · prochain daily {timeutil.discord_ts(timeutil.next_reset(cfg))}")
         e.set_footer(text=f"Jour {position + 1}/{n} du cycle — le dernier jour rapporte gros !")
         await interaction.response.send_message(embed=e)

@@ -257,6 +257,7 @@ class Hero:
     chain_end: Optional[str] = None
     chain_mult: float = 3.0
     exclusive_weapon: Optional[str] = None   # exclusive weapon key
+    collab: bool = False                     # collaboration hero (pink stars)
     seed: bool = False
     image_url: Optional[str] = None
 
@@ -303,6 +304,7 @@ def parse_hero(raw: dict, cfg, assets_base: str) -> Optional[Hero]:
     role = normalize_role(raw.get("role"))
     element = normalize_element(raw.get("element"))
     rarity = parse_rarity(raw.get("rarity"))
+    collab = normalize_name(str(raw.get("rarity") or "")) == "collab"
     atr = str(raw.get("atr") or "").strip()
 
     weapon = v.get("weapon") or {}
@@ -326,6 +328,7 @@ def parse_hero(raw: dict, cfg, assets_base: str) -> Optional[Hero]:
         role=role,
         element=element,
         rarity=rarity,
+        collab=collab,
         atk=atk,
         hp=hp,
         defense=to_int(stats.get("def")),

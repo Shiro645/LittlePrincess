@@ -17,9 +17,8 @@ from ..ui.views import BaseView
 from ._common import bot_of
 
 TYPE_REWARD = {"gems": "gems", "hero_ticket": "hero_tickets", "weapon_ticket": "weapon_tickets"}
-TYPE_EMOJI = {"gems": "💎", "hero_ticket": "🎫", "weapon_ticket": "🎟️", "star_up": "🌟"}
 PERIOD_FR = {"day": "aujourd'hui", "week": "cette semaine", "none": "au total"}
-CURRENCY_CHOICES = [app_commands.Choice(name="💎 Gemmes", value="gems"), app_commands.Choice(name="🪙 Or", value="gold")]
+CURRENCY_CHOICES = [app_commands.Choice(name="Gemmes", value="gems"), app_commands.Choice(name="Or", value="gold")]
 MAX_QUANTITY = 50
 
 
@@ -37,10 +36,6 @@ def find_item(cfg, item_id: str) -> dict:
         if item["id"] == item_id:
             return item
     raise GameError("Article inconnu.")
-
-
-def item_emoji(item: dict) -> str:
-    return str(item.get("emoji") or TYPE_EMOJI.get(item["type"], "🛍️"))
 
 
 def item_gives(item: dict) -> str:
@@ -103,7 +98,7 @@ async def buy(bot, user_id: int, item: dict, quantity: int, hero=None) -> tuple[
             stars = 0
             for _ in range(quantity):
                 stars = bot.collection.star_up_sync(conn, user_id, hero.key)
-            detail = f"**{hero.name}** passe à {ui.stars(stars)}"
+            detail = f"**{hero.name}** passe à {ui.hero_stars(hero, stars)}"
             bot.progress.set_max_sync(conn, user_id, "max_hero_stars", stars)
         else:
             raise GameError(f"Type d'article inconnu : {kind}")
@@ -149,17 +144,17 @@ class ShopView(BaseView):
         self.clear_items()
         bot, cfg = self.bot, self.bot.cfg
         player = await bot.players.get(self.user_id)
-        wallet = (f"💎 **{num(player['gems'])}**　🪙 **{num(player['gold'])}**　"
-                  f"🎫 **{player['hero_tickets']}**　🎟️ **{player['weapon_tickets']}**")
+        wallet = (f"**{num(player['gems'])}** gemmes · **{num(player['gold'])}** or · "
+                  f"**{player['hero_tickets']}** ticket(s) héros · **{player['weapon_tickets']}** ticket(s) arme")
         items = list(cfg.shop["items"])
         counts = await bought_counts(bot, self.user_id, items)
         self.add_item(ItemSelect(items, counts, self.item_id))
         item = self.item
         if item is None:
-            blocks = [f"{item_emoji(i)} **{i['name']}**\n"
+            blocks = [f"**{i['name']}**\n"
                       f"　Prix : {format_rewards(i['price'])}　·　Reste : {stock_text(i, counts[i['id']])}"
                       for i in items]
-            e = ui.embed(cfg, "🛒 Boutique de la guilde", (f"{note}\n\n" if note else "")
+            e = ui.embed(cfg, "Boutique de la guilde", (f"{note}\n\n" if note else "")
                          + f"Ton porte-monnaie : {wallet}\n\n" + "\n\n".join(blocks))
             e.set_footer(text="Choisis un article dans le menu pour l'acheter.")
             return e
@@ -183,12 +178,12 @@ class ShopView(BaseView):
             f"**Reste** : {stock_text(item, counts[item['id']])}",
         ]
         if item["type"] == "star_up":
-            lines.append(f"**Héros** : {ui.hero_line(hero) if hero else '❔ choisis-le dans le menu'}")
+            lines.append(f"**Héros** : {ui.hero_line(hero) if hero else 'choisis-le dans le menu'}")
         lines += ["", f"**Quantité** : {self.quantity}　·　**Total** : {format_rewards(total)}",
                   "", f"Ton porte-monnaie : {wallet}"]
         if not affordable:
             lines.append("⚠️ Pas assez de ressources pour cette quantité.")
-        e = ui.embed(cfg, f"{item_emoji(item)} {item['name']}", (f"{note}\n\n" if note else "") + "\n".join(lines))
+        e = ui.embed(cfg, item['name'], (f"{note}\n\n" if note else "") + "\n".join(lines))
         sold_out = left == 0
         self.add_item(QuantityButton(-1, disabled=self.quantity <= 1 or sold_out))
         self.add_item(QuantityButton(+1, disabled=self.quantity >= max_qty or sold_out))
@@ -216,7 +211,7 @@ class ShopView(BaseView):
 class ItemSelect(discord.ui.Select):
     def __init__(self, items: list[dict], counts: dict, current: Optional[str]):
         options = [discord.SelectOption(
-            label=item["name"][:100], value=item["id"], emoji=ui.partial_emoji(item_emoji(item)),
+            label=item["name"][:100], value=item["id"],
             description=f"{format_rewards(item['price'])} · reste {stock_text(item, counts[item['id']])}"[:100],
             default=item["id"] == current) for item in items[:25]]
         super().__init__(placeholder="Choisir un article…", options=options or [discord.SelectOption(label="—")],
@@ -233,7 +228,7 @@ class HeroSelect(discord.ui.Select):
     def __init__(self, heroes: list, current: Optional[str]):
         super().__init__(placeholder="Choisir le héros à éveiller…", row=1, options=[
             discord.SelectOption(label=f"{hero.name} — {ui.stars_text(stars)}"[:100], value=hero.key,
-                                 emoji=ui.partial_emoji(ui.ELEMENT_EMOJI.get(hero.element, "⚪")),
+                                 emoji=ui.partial_emoji(ui.ELEMENT_EMOJI.get(hero.element, ui.ELEMENT_EMOJI["basic"])),
                                  default=hero.key == current)
             for hero, stars in heroes])
 
@@ -254,7 +249,7 @@ class QuantityButton(discord.ui.Button):
 
 class BuyButton(discord.ui.Button):
     def __init__(self, total: dict, disabled: bool):
-        super().__init__(label=f"Acheter ({format_rewards(total)})"[:80], emoji="🛒",
+        super().__init__(label=f"Acheter ({format_rewards(total)})"[:80],
                          style=discord.ButtonStyle.success, disabled=disabled, row=2)
 
     async def callback(self, interaction: discord.Interaction):
@@ -272,7 +267,7 @@ class BuyButton(discord.ui.Button):
 
 class BackButton(discord.ui.Button):
     def __init__(self):
-        super().__init__(label="Tous les articles", emoji="⬅️", style=discord.ButtonStyle.secondary, row=3)
+        super().__init__(label="Tous les articles", style=discord.ButtonStyle.secondary, row=3)
 
     async def callback(self, interaction: discord.Interaction):
         view: ShopView = self.view
@@ -326,7 +321,7 @@ class Shop(commands.Cog):
 
         unlocked = await bot.db.transaction(_tx)
         await interaction.response.send_message(
-            f"🎁 {sender.mention} offre {format_rewards({currency: montant})} à {membre.mention} !",
+            f"{sender.mention} offre {format_rewards({currency: montant})} à {membre.mention} !",
             allowed_mentions=discord.AllowedMentions(users=[membre]))
         await bot.notify_achievements(sender, unlocked, interaction.channel)
 
